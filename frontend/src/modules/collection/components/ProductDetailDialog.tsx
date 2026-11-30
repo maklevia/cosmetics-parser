@@ -27,7 +27,7 @@ export const productDetailDialog = createOverlay((props: Props) => {
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
+          <Dialog.Content w="min(1100px, 90vw)" maxW="min(1100px, 90vw)" _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
             <Dialog.Header>
               <Dialog.Title fontSize="2xl">Product Details</Dialog.Title>
             </Dialog.Header>

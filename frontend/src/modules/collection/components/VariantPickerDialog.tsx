@@ -66,7 +66,7 @@ export const variantPickerDialog = createOverlay((props: Props) => {
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
+          <Dialog.Content w="min(900px, 90vw)" maxW="min(900px, 90vw)" _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
             <Dialog.Header>
               <Dialog.Title fontSize="2xl">Select Variant</Dialog.Title>
             </Dialog.Header>
@@ -124,12 +124,26 @@ export const variantPickerDialog = createOverlay((props: Props) => {
                           borderRadius="xl"
                           cursor="pointer"
                           onClick={() => setSelectedOptionId(option.optionId)}
-                          bg={isSelected ? "brand.solid" : "gray.50"}
-                          color={isSelected ? "white" : "brand.text"}
+                          bg={
+                            isSelected
+                              ? "brand.solid"
+                              : { base: "gray.50", _dark: "#2F2121" }
+                          }
+                          color={
+                            isSelected
+                              ? "white"
+                              : { base: "brand.text", _dark: "#E8C4C4" }
+                          }
                           border="1px solid"
-                          borderColor={isSelected ? "brand.solid" : "gray.200"}
+                          borderColor={
+                            isSelected
+                              ? "brand.solid"
+                              : { base: "gray.200", _dark: "whiteAlpha.100" }
+                          }
                           _hover={{
-                            bg: isSelected ? "brand.hover" : "gray.100",
+                            bg: isSelected
+                              ? "brand.hover"
+                              : { base: "gray.100", _dark: "#3D2A2A" },
                           }}
                         >
                           <Text fontWeight="semibold" fontSize="sm">
