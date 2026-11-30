@@ -5,7 +5,16 @@ import { NotinoParser } from "@api/parsers/stores/NotinoParser.js";
 import { StoreName } from "@api/types/Enums.js";
 import type { BaseParser } from "@api/parsers/BaseParser.js";
 import { BadGatewayError, ValidationError } from "@api/errors/AppError.js";
-import { normalizeVariantValue, stripCategorySuffix } from "@api/parsers/utils/stringUtils.js";
+import {
+  stripCategorySuffix,
+  variantValueMatchesName,
+  variantValuesMatch,
+} from "@api/parsers/utils/stringUtils.js";
+
+interface TrackedDimensions {
+  tracksShade: boolean;
+  tracksSize: boolean;
+}
 
 export class ParserOrchestrator {
   private readonly parsers: Record<StoreName, BaseParser>;
@@ -80,11 +89,42 @@ export class ParserOrchestrator {
 
   async findVariantOffersInStore(
     storeName: StoreName,
-    baseName: string,
+    productName: string,
+    brand: string,
+    selectedOptions: VariantOptions,
+    fallbackName?: string,
+  ): Promise<ParsedProduct[]> {
+    const offers = await this.findVariantOffersInStoreByName(
+      storeName,
+      productName,
+      brand,
+      selectedOptions,
+    );
+
+    if (offers.length > 0) {
+      return offers;
+    }
+
+    if (fallbackName && fallbackName !== productName) {
+      return this.findVariantOffersInStoreByName(
+        storeName,
+        fallbackName,
+        brand,
+        selectedOptions,
+      );
+    }
+
+    return [];
+  }
+
+  private async findVariantOffersInStoreByName(
+    storeName: StoreName,
+    productName: string,
     brand: string,
     selectedOptions: VariantOptions,
   ): Promise<ParsedProduct[]> {
-    const searchName = stripCategorySuffix(baseName);
+    const searchName = stripCategorySuffix(productName);
+
     const preview = await this.parsers[storeName].parseByNameAndBrand(
       searchName,
       brand,
@@ -94,10 +134,20 @@ export class ParserOrchestrator {
       return [];
     }
 
+    const trackedDimensions = this.detectTrackedDimensions(
+      preview.variants ?? [],
+    );
+
     if (!preview.variants?.length) {
-      return this.productMatchesSelectedOptions(preview, selectedOptions)
-        ? [preview]
-        : [];
+      // A simple product has no variant grid, so both dimensions stay strict
+      // (the product name is the only evidence about the variant).
+      const simpleProductMatches = this.productMatchesSelectedOptions(
+        preview,
+        selectedOptions,
+        { tracksShade: true, tracksSize: true },
+      );
+
+      return simpleProductMatches ? [preview] : [];
     }
 
     if (!selectedOptions.shade && !selectedOptions.size) {
@@ -105,7 +155,11 @@ export class ParserOrchestrator {
     }
 
     const matchingOptions = preview.variants.filter((option) =>
-      this.optionMatchesSelectedOptions(option, selectedOptions),
+      this.optionMatchesSelectedOptions(
+        option,
+        selectedOptions,
+        trackedDimensions,
+      ),
     );
 
     if (matchingOptions.length !== 1) {
@@ -149,21 +203,55 @@ export class ParserOrchestrator {
     return product;
   }
 
+  /**
+   * Detects which variant dimensions a secondary-store preview actually
+   * tracks. If no option in the preview carries a structured shade (or size),
+   * the store does not distinguish variants by that dimension, and requiring
+   * a match for it would only reject valid offers.
+   */
+  private detectTrackedDimensions(
+    variants: ParsedProductOption[],
+  ): TrackedDimensions {
+    let tracksShade = false;
+    let tracksSize = false;
+
+    for (const option of variants) {
+      for (const offer of option.offers) {
+        if (offer.options?.shade) {
+          tracksShade = true;
+        }
+
+        if (offer.options?.size) {
+          tracksSize = true;
+        }
+      }
+    }
+
+    return { tracksShade, tracksSize };
+  }
+
   private optionMatchesSelectedOptions(
     option: ParsedProductOption,
     selectedOptions: VariantOptions,
+    trackedDimensions: TrackedDimensions,
   ): boolean {
     const offer = option.offers[0];
     if (!offer) return false;
 
-    return this.productMatchesSelectedOptions(offer, selectedOptions);
+    return this.productMatchesSelectedOptions(
+      offer,
+      selectedOptions,
+      trackedDimensions,
+    );
   }
 
   private productMatchesSelectedOptions(
     product: ParsedProduct,
     selectedOptions: VariantOptions,
+    trackedDimensions: TrackedDimensions,
   ): boolean {
     if (
+      trackedDimensions.tracksShade &&
       !this.variantValueMatches(
         selectedOptions.shade,
         product.options?.shade,
@@ -174,6 +262,7 @@ export class ParserOrchestrator {
     }
 
     if (
+      trackedDimensions.tracksSize &&
       !this.variantValueMatches(
         selectedOptions.size,
         product.options?.size,
@@ -196,14 +285,9 @@ export class ParserOrchestrator {
     }
 
     if (candidateValue) {
-      return (
-        normalizeVariantValue(candidateValue) ===
-        normalizeVariantValue(selectedValue)
-      );
+      return variantValuesMatch(selectedValue, candidateValue);
     }
 
-    return normalizeVariantValue(candidateName).includes(
-      normalizeVariantValue(selectedValue),
-    );
+    return variantValueMatchesName(selectedValue, candidateName);
   }
 }

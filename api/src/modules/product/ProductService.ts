@@ -262,9 +262,10 @@ export class ProductService {
     const secondaryFetches = secondaryStores.map(async (store) => {
       products[store] = await parser.findVariantOffersInStore(
         store,
-        product.baseName ?? product.name,
+        product.name,
         product.brand,
         selectedOptions,
+        product.baseName ?? product.name,
       );
     });
 

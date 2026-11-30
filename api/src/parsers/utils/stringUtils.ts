@@ -21,17 +21,77 @@ export function wordCount(str: string): number {
 
 /**
  * Normalizes a variant value for cross-store comparison.
- * Example: "100 мл" and "100ml" become "100ml".
+ *
+ * The normalizer keeps decimal separators, removes punctuation that stores use
+ * differently (`-`, `/`, `№`, etc.), strips insignificant leading zeros, and
+ * maps Cyrillic units to Latin ones.
+ *
+ * Examples:
+ * - "3 - sweet" and "3 sweet" both become "3 sweet"
+ * - "03 Sweet" becomes "3 sweet"
+ * - "100 мл" and "100ml" both become "100ml"
  */
 export function normalizeVariantValue(value: string): string {
-    return simplifyString(value)
-        .replace(/\s+/g, '')
-        .replace(/,/g, '.')
+    const normalizedValue = simplifyString(value)
+        .replace(/(\d),(\d)/g, '$1.$2')
         .replace(/мл\./g, 'ml')
         .replace(/гр\./g, 'g')
         .replace(/мл/g, 'ml')
         .replace(/гр/g, 'g')
-        .replace(/г/g, 'g');
+        .replace(/г/g, 'g')
+        .replace(/[^\p{L}\p{N}.]+/gu, ' ')
+        .replace(/\.{2,}/g, '.')
+        .trim();
+
+    return normalizedValue
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((token) => (/^\d+$/.test(token) ? token.replace(/^0+(?=\d)/, '') : token))
+        .join(' ')
+        .replace(/(\d)\s+(ml|g)(?!\p{L})/gu, '$1$2');
+}
+
+/**
+ * Compares two shade/size values after normalization.
+ *
+ * Exact normalized equality is preferred. When values are close but not
+ * identical (for example "Cafe Mocha" vs "Café Mocha"), a high token-set
+ * similarity score is used as a fallback. Extra tokens are tolerated (for
+ * example "60 Cocoa Bliss" vs "Cocoa Bliss"), because stores label the same
+ * shade differently.
+ */
+export function variantValuesMatch(value1: string, value2: string): boolean {
+    const normalizedValue1 = normalizeVariantValue(value1);
+    const normalizedValue2 = normalizeVariantValue(value2);
+
+    if (!normalizedValue1 || !normalizedValue2) {
+        return false;
+    }
+
+    if (normalizedValue1 === normalizedValue2) {
+        return true;
+    }
+
+    return token_set_ratio(normalizedValue1, normalizedValue2) >= 90;
+}
+
+/**
+ * Compares a selected shade/size value against a full product name.
+ *
+ * Used when a store offer has no structured variant value, so the name is the
+ * only evidence. The selected value's tokens are expected to appear inside a
+ * much longer name, so the subset guard from variantValuesMatch must not
+ * apply here.
+ */
+export function variantValueMatchesName(value: string, name: string): boolean {
+    const normalizedValue = normalizeVariantValue(value);
+    const normalizedName = normalizeVariantValue(name);
+
+    if (!normalizedValue || !normalizedName) {
+        return false;
+    }
+
+    return token_set_ratio(normalizedValue, normalizedName) >= 90;
 }
 
 function checkStringSimilarity(str1: string, str2: string): boolean {
@@ -90,6 +150,28 @@ export function stripCategorySuffix(productName: string): string {
     }
 
     return productName;
+}
+
+/**
+ * Counts tokens that appear in only one of the two names (symmetric token-set
+ * difference). Used to break similarity-score ties during store searches:
+ * among equally scoring candidates, the one with fewer extra or missing
+ * tokens is the closer product (an exact line beats a more specific one, for
+ * example "Eternity For Women" over "Eternity For Women Moment").
+ */
+export function tokenSetDistance(name1: string, name2: string): number {
+    const tokens1 = new Set(simplifyString(name1).split(/\s+/).filter(Boolean));
+    const tokens2 = new Set(simplifyString(name2).split(/\s+/).filter(Boolean));
+
+    let distance = 0;
+    for (const token of tokens1) {
+        if (!tokens2.has(token)) distance++;
+    }
+    for (const token of tokens2) {
+        if (!tokens1.has(token)) distance++;
+    }
+
+    return distance;
 }
 
 /**
