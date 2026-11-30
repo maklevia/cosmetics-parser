@@ -2,7 +2,7 @@ import axios from "axios";
 import { BaseParser } from "@api/parsers/BaseParser.js";
 import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
 import { StoreName } from "@api/types/Enums.js";
-import { productNamesSimilarityScore, simplifyString, wordCount } from "@api/parsers/utils/stringUtils.js";
+import { productNamesSimilarityScore, simplifyString, tokenSetDistance, wordCount } from "@api/parsers/utils/stringUtils.js";
 import { MakeupByLinkResponse, MakeupProduct, MakeupSearchResponse, MakeupVariant } from "@api/parsers/types/MakeupApi.js";
 
 export class MakeupUAParser extends BaseParser {
@@ -154,6 +154,7 @@ export class MakeupUAParser extends BaseParser {
 
         let bestProductId: number | null = null;
         let bestScore = 0;
+        let bestDistance = Number.POSITIVE_INFINITY;
 
         for (const product of responseData) {
             if (product.type !== 'product') continue;
@@ -167,8 +168,16 @@ export class MakeupUAParser extends BaseParser {
                 product.brand.title,
             );
 
-            if (score > bestScore) {
+            // Ties are common because a query that is a subset of a candidate
+            // name still scores 100. Among equal scores prefer the candidate
+            // with the smallest symmetric token difference, so an exact
+            // product line beats a more specific one regardless of
+            // search-result order.
+            const distance = tokenSetDistance(searchProductName, productName);
+
+            if (score > bestScore || (score === bestScore && distance < bestDistance)) {
                 bestScore = score;
+                bestDistance = distance;
                 bestProductId = product.id;
             }
         }

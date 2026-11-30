@@ -1,14 +1,27 @@
 import { gotScraping } from "got-scraping";
-import * as cheerio from "cheerio";
-import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
+import {
+  ParsedProduct,
+  ParsedProductOption,
+  ParsedStoreProduct,
+  VariantOptions,
+} from "@api/types/ProductTypes.js";
 import { StoreName } from "@api/types/Enums.js";
 import { BaseParser } from "@api/parsers/BaseParser.js";
 import { decodeHtmlEntities } from "@api/utils/decodeHtmlEntities.js";
+import {
+  productNamesSimilarityScore,
+  simplifyString,
+  tokenSetDistance,
+} from "@api/parsers/utils/stringUtils.js";
 
-interface NotinoVariantLink {
+interface NotinoVariantOffer {
     id: string;
     label: string;
     link: string;
+    name: string;
+    price?: number;
+    availability?: string;
+    image?: string;
 }
 
 export class NotinoParser extends BaseParser {
@@ -17,8 +30,8 @@ export class NotinoParser extends BaseParser {
   private readonly notinoSearchUrl: string =
     "https://www.notino.ua/search.asp?exps=";
 
-  private normalizeInStockParam(link: string): boolean {
-    return link.includes("InStock");
+  private normalizeInStockParam(availability: string | undefined): boolean {
+    return availability?.includes("InStock") ?? false;
   }
 
   private formatImageUrl(imageUrl: string | undefined): string | null {
@@ -50,6 +63,41 @@ export class NotinoParser extends BaseParser {
       .trim();
   }
 
+  private extractVariantLabel(offerName: string, baseName: string): string {
+    const decodedOfferName = decodeHtmlEntities(offerName)
+      .replace(/\s+/g, " ")
+      .trim();
+    const decodedBaseName = decodeHtmlEntities(baseName)
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const shadeMatch = decodedOfferName.match(/відтінок\s+(.+)$/i);
+    if (shadeMatch?.[1]) {
+      return this.cleanVariantLabel(shadeMatch[1]);
+    }
+
+    const normalizedOfferName = simplifyString(decodedOfferName);
+    const normalizedBaseName = simplifyString(decodedBaseName);
+
+    if (normalizedBaseName && normalizedOfferName.startsWith(normalizedBaseName)) {
+      const label = decodedOfferName.slice(decodedBaseName.length).trim();
+      const cleanedLabel = this.cleanVariantLabel(label);
+
+      if (cleanedLabel) {
+        return cleanedLabel;
+      }
+    }
+
+    const sizeMatch = decodedOfferName.match(
+      /(\d+(?:[.,]\d+)?\s*(?:мл|мл\.|ml|г|гр|гр\.|g))$/i,
+    );
+    if (sizeMatch?.[1]) {
+      return this.cleanVariantLabel(sizeMatch[1]);
+    }
+
+    return this.cleanVariantLabel(decodedOfferName) || decodedOfferName;
+  }
+
   private inferVariantOptions(label: string): VariantOptions {
     const cleanLabel = this.cleanVariantLabel(label);
     const sizeMatch = cleanLabel.match(
@@ -66,142 +114,143 @@ export class NotinoParser extends BaseParser {
     return { shade: cleanLabel };
   }
 
-  private extractVariantLinks(body: string, pageUrl: string): NotinoVariantLink[] {
-    const $ = cheerio.load(body);
-    const currentPage = new URL(pageUrl);
-    const basePath = currentPage.pathname.replace(/\/p-\d+\/?$/, "");
-    const variantLinks = new Map<string, NotinoVariantLink>();
+  private buildVariantOffers(
+    data: any,
+    pageUrl: string,
+    baseName: string,
+    brand: string,
+    fallbackImage?: string,
+  ): NotinoVariantOffer[] {
+    const offers = Array.isArray(data?.offers) ? data.offers : [];
+    const variantOffers: NotinoVariantOffer[] = [];
 
-    $("a[href]").each((_, element) => {
-      const href = $(element).attr("href");
-      if (!href) return;
+    for (const offer of offers) {
+      if (!offer?.url) {
+        continue;
+      }
+
+      const variantId = this.extractIdFromUrl(offer.url, /\/p-(\d+)/);
+      if (!variantId) {
+        continue;
+      }
 
       let variantUrl: URL;
       try {
-        variantUrl = new URL(href, pageUrl);
+        variantUrl = new URL(offer.url, pageUrl);
       } catch {
-        return;
+        continue;
       }
 
-      if (variantUrl.hash) return;
+      const offerName = decodeHtmlEntities(offer.name ?? baseName);
+      const label = this.extractVariantLabel(offerName, baseName);
 
-      const idMatch = variantUrl.pathname.match(/\/p-(\d+)/);
-      if (!idMatch) return;
+      variantOffers.push({
+        id: variantId,
+        label,
+        link: variantUrl.toString(),
+        name: offerName,
+        price: offer.price !== undefined ? Number(offer.price) : undefined,
+        availability: offer.availability,
+        image: offer.image ?? fallbackImage,
+      });
+    }
 
-      const variantBasePath = variantUrl.pathname.replace(/\/p-\d+\/?$/, "");
-      if (variantBasePath !== basePath) return;
-
-      const id = idMatch[1];
-      const rawLabel =
-        $(element).attr("title") ??
-        $(element).attr("aria-label") ??
-        $(element).text();
-
-      const label = this.cleanVariantLabel(rawLabel ?? "");
-      if (!label || /^перейти/i.test(label)) return;
-
-      if (!variantLinks.has(id)) {
-        variantLinks.set(id, {
-          id,
-          label,
-          link: variantUrl.toString(),
-        });
-      }
-    });
-
-    return [...variantLinks.values()];
+    return variantOffers;
   }
 
   private buildVariantOptions(
-    variantLinks: NotinoVariantLink[],
+    variantOffers: NotinoVariantOffer[],
     currentVariantId: string | null,
     baseName: string,
     brand: string,
-    image?: string,
+    fallbackImage?: string,
   ): ParsedProductOption[] {
-    return variantLinks.map((variantLink) => ({
-      optionId: variantLink.id,
-      label: variantLink.label,
+    return variantOffers.map((variantOffer, index) => ({
+      optionId: variantOffer.id,
+      label: variantOffer.label,
       isDefault: currentVariantId
-        ? currentVariantId === variantLink.id
-        : false,
+        ? currentVariantId === variantOffer.id
+        : index === 0,
       offers: [
         {
-          name: `${baseName} ${variantLink.label}`,
+          name: variantOffer.name,
           brand,
-          inStock: true,
-          image,
-          link: variantLink.link,
+          price: variantOffer.price,
+          inStock: this.normalizeInStockParam(variantOffer.availability),
+          image:
+            this.formatImageUrl(variantOffer.image ?? fallbackImage) ??
+            undefined,
+          link: variantOffer.link,
           storeName: this.storeName,
-          variantId: variantLink.id,
-          options: this.inferVariantOptions(variantLink.label),
-        },
+          variantId: variantOffer.id,
+          options: this.inferVariantOptions(variantOffer.label),
+        } satisfies ParsedProduct,
       ],
     }));
   }
 
   private mapProduct(
     data: any,
-    body: string,
     link: string,
   ): ParsedStoreProduct | null {
     if (!data?.name || !data?.brand?.name) {
       return null;
     }
 
+    const offers = Array.isArray(data?.offers) ? data.offers : [];
+    if (offers.length === 0) {
+      return null;
+    }
+
     const variantId = this.extractIdFromUrl(link, /\/p-(\d+)/);
-    const variantLinks = this.extractVariantLinks(body, link);
     const baseName = decodeHtmlEntities(data.name);
-    const options = this.buildVariantOptions(
-      variantLinks,
-      variantId,
+    const brand = decodeHtmlEntities(data.brand.name);
+    const fallbackImage = this.formatImageUrl(data.image?.[0]) ?? undefined;
+    const variantOffers = this.buildVariantOffers(
+      data,
+      link,
       baseName,
-      decodeHtmlEntities(data.brand.name),
-      this.formatImageUrl(data.image?.[0]) ?? undefined,
+      brand,
+      fallbackImage,
     );
 
-    const primaryOffer = data?.offers?.[0];
-    const primaryOfferVariantId = primaryOffer?.url
-      ? this.extractIdFromUrl(primaryOffer.url, /\/p-(\d+)/)
-      : null;
-
-    if (primaryOfferVariantId) {
-      const primaryOption = options.find(
-        (option) => option.optionId === primaryOfferVariantId,
-      );
-
-      if (primaryOption?.offers[0]) {
-        primaryOption.offers[0] = {
-          ...primaryOption.offers[0],
-          price: primaryOffer?.price || undefined,
-          inStock: this.normalizeInStockParam(primaryOffer?.availability ?? ""),
-        };
-      }
+    if (variantOffers.length === 0) {
+      return null;
     }
+
+    const options = this.buildVariantOptions(
+      variantOffers,
+      variantId,
+      baseName,
+      brand,
+      fallbackImage,
+    );
 
     if (options.length === 1) {
       const offer = options[0].offers[0];
       return { ...offer, baseName };
     }
 
-    const currentVariantLink = variantId
-      ? variantLinks.find((variantLink) => variantLink.id === variantId)
-      : null;
+    const currentVariantOffer = variantId
+      ? variantOffers.find((variantOffer) => variantOffer.id === variantId)
+      : variantOffers[0];
 
     return {
-      name: decodeHtmlEntities(data?.offers?.[0]?.name ?? data.name),
+      name: decodeHtmlEntities(currentVariantOffer?.name ?? data.name),
       baseName,
-      brand: decodeHtmlEntities(data.brand.name),
-      price: data?.offers?.[0]?.price || undefined,
-      inStock: this.normalizeInStockParam(data.offers[0].availability),
-      image: this.formatImageUrl(data.image?.[0]) || undefined,
+      brand,
+      price: currentVariantOffer?.price,
+      inStock: this.normalizeInStockParam(currentVariantOffer?.availability),
+      image:
+        this.formatImageUrl(currentVariantOffer?.image ?? fallbackImage) ??
+        undefined,
       link,
       storeName: this.storeName,
       variantId: variantId ?? undefined,
-      options: currentVariantLink
-        ? this.inferVariantOptions(currentVariantLink.label)
+      options: currentVariantOffer
+        ? this.inferVariantOptions(currentVariantOffer.label)
         : undefined,
-      variants: options.length > 1 ? options : undefined,
+      variants: options,
     };
   }
 
@@ -223,7 +272,7 @@ export class NotinoParser extends BaseParser {
         );
         if (!data) throw new Error();
 
-        const product = this.mapProduct(data, body, link);
+        const product = this.mapProduct(data, link);
         if (!product) throw new Error();
 
         return product;
@@ -264,10 +313,52 @@ export class NotinoParser extends BaseParser {
       searchBody,
       (p) => p?.description === "підсумок пошуку",
     );
-    const productUrl = searchResult?.mainEntity[0]?.offers?.url;
-    if (!productUrl) return null;
+    const searchEntities = Array.isArray(searchResult?.mainEntity)
+      ? searchResult.mainEntity
+      : [];
 
-    const product = await this.fetchByLink(productUrl);
+    let bestProductUrl: string | null = null;
+    let bestScore = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+
+    for (const entity of searchEntities) {
+      const entityName = entity?.name;
+      const entityUrl = entity?.offers?.url;
+
+      if (!entityName || !entityUrl) {
+        continue;
+      }
+
+      if (!simplifyString(entityName).includes(simplifyString(searchProductBrand))) {
+        continue;
+      }
+
+      const score = productNamesSimilarityScore(
+        searchProductName,
+        entityName,
+        searchProductBrand,
+        searchProductBrand,
+      );
+
+      // Ties are common because a query that is a subset of a candidate name
+      // still scores 100. Among equal scores prefer the candidate with the
+      // smallest symmetric token difference, so an exact product line beats a
+      // more specific one ("Eternity For Women" over "... Moment") regardless
+      // of search-result order.
+      const distance = tokenSetDistance(searchProductName, entityName);
+
+      if (score > bestScore || (score === bestScore && distance < bestDistance)) {
+        bestScore = score;
+        bestDistance = distance;
+        bestProductUrl = entityUrl;
+      }
+    }
+
+    if (!bestProductUrl || bestScore <= 90) {
+      return null;
+    }
+
+    const product = await this.fetchByLink(bestProductUrl);
     if (!product) return null;
 
     if (

@@ -2,7 +2,7 @@ import axios from "axios";
 import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
 import type { EvaByLinkResponse, EvaProduct, EvaSearchResponse } from "@api/parsers/types/EvaApi.js";
 import { StoreName } from "@api/types/Enums.js";
-import { productNamesSimilarityScore, simplifyString } from "@api/parsers/utils/stringUtils.js";
+import { productNamesSimilarityScore, simplifyString, tokenSetDistance } from "@api/parsers/utils/stringUtils.js";
 import { BaseParser } from "@api/parsers/BaseParser.js";
 
 export class EvaParser extends BaseParser {
@@ -149,6 +149,7 @@ export class EvaParser extends BaseParser {
 
     let bestProduct: EvaProduct | null = null;
     let bestScore = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
 
     for (const data of hits) {
       const resultBaseName = this.normalizeProductName(data.name, data.brand);
@@ -159,8 +160,15 @@ export class EvaParser extends BaseParser {
         data.brand,
       );
 
-      if (score > bestScore) {
+      // Ties are common because a query that is a subset of a candidate name
+      // still scores 100. Among equal scores prefer the candidate with the
+      // smallest symmetric token difference, so an exact product line beats a
+      // more specific one regardless of search-result order.
+      const distance = tokenSetDistance(searchProductName, resultBaseName);
+
+      if (score > bestScore || (score === bestScore && distance < bestDistance)) {
         bestScore = score;
+        bestDistance = distance;
         bestProduct = data;
       }
     }
