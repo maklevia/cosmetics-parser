@@ -26,6 +26,8 @@ export interface ParsedProduct {
     lowestMonthPrice?: number;
     variantId?: string;
     options?: VariantOptions;
+    recordId?: number;
+    isOverridden?: boolean;
 }
 
 export interface ParsedVariant {
@@ -59,6 +61,21 @@ export type ParseResponse =
   | ({ status: "needs_variant" } & NeedsVariantParseResult)
   | ({ status: "parsed"; productId: number } & ParseResult);
 
+export type StoreRecordOverrideResponse =
+  | {
+      status: "needs_variant";
+      customUrl: string;
+      primaryStore: StoreName;
+      product: {
+        name: string;
+        brand: string;
+        image?: string;
+      };
+      options: ParsedProductOption[];
+    }
+  | { status: "saved" };
+
 export type StoreRecordWithLowestPrice = StoreRecord & {
   lowestMonthPrice?: number;
+  overridden?: boolean;
 };
