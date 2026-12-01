@@ -34,7 +34,7 @@ export function ProductNotificationsMenu({ settings, appSettings, onUpdate }: Pr
     <Popover.Root>
       <Popover.Trigger asChild>
         <Button variant="outline">
-          🔔 Notifications for the product
+          Notifications for the product
         </Button>
       </Popover.Trigger>
       <Popover.Positioner>
