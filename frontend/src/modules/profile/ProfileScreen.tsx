@@ -1,5 +1,6 @@
 import { Stack, Container, Heading } from "@chakra-ui/react";
 import { UserDetailsCard } from "./components/UserDetailsCard/UserDetailsCard";
+import { NotificationSettingsCard } from "./components/NotificationSettingsCard/NotificationSettingsCard";
 import { ChannelConnectionsCard } from "./components/ChannelConnectionsCard/ChannelConnectionsCard";
 
 export function ProfileScreen() {
@@ -11,6 +12,8 @@ export function ProfileScreen() {
         </Heading>
         
         <UserDetailsCard />
+
+        <NotificationSettingsCard />
         
         <ChannelConnectionsCard />
       </Stack>

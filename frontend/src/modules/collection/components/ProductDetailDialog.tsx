@@ -1,5 +1,6 @@
 import { createOverlay, Dialog, Portal, Button, HStack, Box, Text } from "@chakra-ui/react";
 import { ProductStoreRecordsCard } from "./ProductStoreRecordsCard";
+import { ProductNotificationsMenu } from "./ProductNotificationsMenu";
 import type { ProductRecord } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
 import type { StoreName } from "@fe/types/store.typedefs";
 import { formatStoreName } from "@fe/utils/stringUtils";
@@ -15,7 +16,7 @@ interface Props {
 
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
-  const { isLoading, productDetails, showDetails } = useProductDetails();
+  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,7 +30,17 @@ export const productDetailDialog = createOverlay((props: Props) => {
         <Dialog.Positioner>
           <Dialog.Content w="min(1100px, 90vw)" maxW="min(1100px, 90vw)" _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
             <Dialog.Header>
-              <Dialog.Title fontSize="2xl">Product Details</Dialog.Title>
+              <HStack justify="space-between" pr={10}>
+                <Dialog.Title fontSize="2xl">Product Details</Dialog.Title>
+                {notificationSettings && (
+                  <ProductNotificationsMenu
+                    settings={notificationSettings}
+                    onUpdate={(patch) =>
+                      updateNotificationSettings(productId, patch)
+                    }
+                  />
+                )}
+              </HStack>
             </Dialog.Header>
 
             <Dialog.Body>
