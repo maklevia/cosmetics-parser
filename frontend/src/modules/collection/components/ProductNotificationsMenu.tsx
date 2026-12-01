@@ -5,20 +5,28 @@ interface Props {
     notifyPriceDrop: boolean;
     notifyBackInStock: boolean;
   };
+  appSettings: {
+    notifyPriceDrop: boolean;
+    notifyBackInStock: boolean;
+  };
   onUpdate: (patch: Partial<Props["settings"]>) => void;
 }
 
-export function ProductNotificationsMenu({ settings, onUpdate }: Props) {
+export function ProductNotificationsMenu({ settings, appSettings, onUpdate }: Props) {
   const toggles = [
     {
       key: "notifyPriceDrop" as const,
       label: "Price drops",
       checked: settings.notifyPriceDrop,
+      appEnabled: appSettings.notifyPriceDrop,
+      hint: "App price drop notifications are off",
     },
     {
       key: "notifyBackInStock" as const,
       label: "Back in stock",
       checked: settings.notifyBackInStock,
+      appEnabled: appSettings.notifyBackInStock,
+      hint: "App back in stock notifications are off",
     },
   ];
 
@@ -38,22 +46,31 @@ export function ProductNotificationsMenu({ settings, onUpdate }: Props) {
                 Notifications
               </Text>
               {toggles.map((toggle) => (
-                <HStack key={toggle.key} justify="space-between">
-                  <Text fontSize="sm" color="fg.muted">
-                    {toggle.label}
-                  </Text>
-                  <Switch.Root
-                    checked={toggle.checked}
-                    onCheckedChange={(details) =>
-                      onUpdate({ [toggle.key]: details.checked })
-                    }
-                  >
-                    <Switch.HiddenInput />
-                    <Switch.Control>
-                      <Switch.Thumb />
-                    </Switch.Control>
-                  </Switch.Root>
-                </HStack>
+                <Stack key={toggle.key} gap={1}>
+                  <HStack justify="space-between">
+                    <Text fontSize="sm" color="fg.muted">
+                      {toggle.label}
+                    </Text>
+                    <Switch.Root
+                      checked={toggle.appEnabled ? toggle.checked : false}
+                      disabled={!toggle.appEnabled}
+                      onCheckedChange={(details) => {
+                        if (!toggle.appEnabled) return;
+                        onUpdate({ [toggle.key]: details.checked });
+                      }}
+                    >
+                      <Switch.HiddenInput />
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
+                    </Switch.Root>
+                  </HStack>
+                  {!toggle.appEnabled && (
+                    <Text fontSize="xs" color="fg.muted">
+                      {toggle.hint}
+                    </Text>
+                  )}
+                </Stack>
               ))}
             </Stack>
           </Popover.Body>

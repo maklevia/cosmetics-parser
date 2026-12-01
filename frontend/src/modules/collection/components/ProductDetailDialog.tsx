@@ -5,6 +5,7 @@ import type { ProductRecord } from "@fe/modules/collection/components/ParseForm/
 import type { StoreName } from "@fe/types/store.typedefs";
 import { formatStoreName } from "@fe/utils/stringUtils";
 import { useProductDetails } from "@fe/modules/collection/components/CollectionArea/hooks/useProductDetails";
+import { useAuth } from "@fe/modules/auth/hooks/useAuth";
 import { deleteProductDialog } from "@fe/modules/collection/components/CollectionArea/components/DeleteProductDialog";
 import { DialogCloseTrigger } from "@fe/components/ui/dialog";
 import { useEffect, useRef } from "react";
@@ -16,6 +17,7 @@ interface Props {
 
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
+  const { user } = useAuth();
   const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -61,6 +63,10 @@ export const productDetailDialog = createOverlay((props: Props) => {
                 {notificationSettings && (
                   <ProductNotificationsMenu
                     settings={notificationSettings}
+                    appSettings={{
+                      notifyPriceDrop: user?.notifyPriceDrop ?? true,
+                      notifyBackInStock: user?.notifyBackInStock ?? true,
+                    }}
                     onUpdate={(patch) =>
                       updateNotificationSettings(productId, patch)
                     }
