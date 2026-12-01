@@ -1,4 +1,5 @@
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
+import { StoreRecordOverride } from "@api/modules/product/StoreRecordOverride.js";
 import { ParserOrchestrator } from "@api/parsers/ParserOrchestrator.js";
 import { NotificationRepository } from "@api/modules/notification/NotificationRepository.js";
 import { ProductRepository } from "@api/modules/product/ProductRepository.js";
@@ -25,6 +26,7 @@ export class ParsingCron {
       await Promise.all([
         this.processQueue(groupedRecords.fastStores, 2000, 3),
         this.processQueue(groupedRecords.slowStores, 8000, 5),
+        this.refreshStaleOverrides(),
       ]);
 
       console.log("Re-parsing products finished.");
@@ -188,6 +190,126 @@ export class ParsingCron {
 
   private sleep = (delayMs: number) =>
     new Promise((resolve) => setTimeout(resolve, delayMs));
+
+  async refreshStaleOverrides(): Promise<void> {
+    const staleOverrides =
+      await productRepository.getStaleStoreRecordOverrides();
+
+    const fastOverrides: StoreRecordOverride[] = [];
+    const slowOverrides: StoreRecordOverride[] = [];
+
+    for (const override of staleOverrides) {
+      if (override.storeRecord.storeName === StoreName.Notino) {
+        slowOverrides.push(override);
+      } else {
+        fastOverrides.push(override);
+      }
+    }
+
+    await Promise.all([
+      this.processOverrideQueue(
+        this.groupOverridesByLink(fastOverrides),
+        2000,
+        3,
+      ),
+      this.processOverrideQueue(
+        this.groupOverridesByLink(slowOverrides),
+        8000,
+        5,
+      ),
+    ]);
+  }
+
+  private groupOverridesByLink(
+    overrides: StoreRecordOverride[],
+  ): StoreRecordOverride[][] {
+    const groups = new Map<string, StoreRecordOverride[]>();
+
+    for (const override of overrides) {
+      const group = groups.get(override.customUrl ?? "") ?? [];
+      group.push(override);
+      groups.set(override.customUrl ?? "", group);
+    }
+
+    return [...groups.values()];
+  }
+
+  private async processOverrideQueue(
+    overrideGroups: StoreRecordOverride[][],
+    delayMs: number,
+    concurrency: number,
+  ): Promise<void> {
+    const queue = [...overrideGroups];
+
+    const workers = Array(concurrency)
+      .fill(null)
+      .map(async () => {
+        while (queue.length > 0) {
+          const overrideGroup = queue.pop();
+
+          if (overrideGroup) {
+            await this.updateOverrideGroup(overrideGroup);
+            await this.sleep(delayMs);
+          }
+        }
+      });
+
+    await Promise.all(workers);
+  }
+
+  private async updateOverrideGroup(
+    overrides: StoreRecordOverride[],
+  ): Promise<void> {
+    const firstOverride = overrides[0];
+
+    if (!firstOverride?.customUrl) {
+      return;
+    }
+
+    try {
+      const parsedProduct = await parser.parseSingleProduct(
+        firstOverride.customUrl,
+      );
+
+      if (!parsedProduct) {
+        console.log(
+          `API CRON: Got null response for override ${firstOverride.customUrl}`,
+        );
+        return;
+      }
+
+      for (const override of overrides) {
+        const newOverrideData = override.variantId
+          ? parser.selectOfferFromProduct(
+              override.storeRecord.storeName,
+              parsedProduct,
+              override.variantId,
+            )
+          : parsedProduct;
+
+        if (!newOverrideData) {
+          console.log(
+            `API CRON: Got null response for override ${override.customUrl} variant ${override.variantId}`,
+          );
+          continue;
+        }
+
+        await productRepository.updateStoreRecordOverrideSnapshot(
+          override.id,
+          {
+            productStoreName: newOverrideData.name,
+            latestPrice: newOverrideData.price ?? null,
+            inStock: newOverrideData.inStock,
+            image: newOverrideData.image ?? null,
+          },
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof AppError)) {
+        console.log(`API CRON: error updating override group `, error);
+      }
+    }
+  }
 
   async weeklyDiscovery(): Promise<void> {
     try {

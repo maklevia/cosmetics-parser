@@ -60,6 +60,9 @@ export class NotificationRepository {
       .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
       .andWhere('collection.notifyOnPriceDrop = :notify', { notify: true })
       .andWhere('user.notifyPriceDrop = :userNotify', { userNotify: true })
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM "Store_Records_Overrides" "sro" WHERE "sro"."user_id" = "user"."id" AND "sro"."store_record_id" = "storeRecord"."id")',
+      )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
       .getRawMany<PendingNotifData>();
@@ -105,6 +108,9 @@ export class NotificationRepository {
       .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
       .andWhere('collection.notify_back_in_stock = :notify', { notify: true })
       .andWhere('user.notify_back_in_stock = :userNotify', { userNotify: true })
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM "Store_Records_Overrides" "sro" WHERE "sro"."user_id" = "user"."id" AND "sro"."store_record_id" = "storeRecord"."id")',
+      )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
       .getRawMany<PendingBackInStockData>();
