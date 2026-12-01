@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique, Relation } from "typeorm";
+import { VariantOptions } from "@api/types/ProductTypes.js";
 import { User } from "@api/modules/user/User.js";
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
 
@@ -27,6 +28,18 @@ export class StoreRecordOverride {
 
     @Column({ name: "custom_url", type: "varchar", length: 500, nullable: true })
     customUrl: string | null;
+
+    @Column({ name: "product_store_name", type: "varchar", length: 255, nullable: true })
+    productStoreName: string | null;
+
+    @Column({ type: "text", nullable: true })
+    image: string | null;
+
+    @Column({ name: "variant_id", type: "varchar", length: 255, nullable: true })
+    variantId: string | null;
+
+    @Column({ type: "jsonb", nullable: true })
+    options: VariantOptions | null;
 
     @CreateDateColumn({ name: "parsed_at", type: "timestamptz", default: () => "CURRENT_TIMESTAMP" })
     parsedAt: Date;
