@@ -30,17 +30,7 @@ export const productDetailDialog = createOverlay((props: Props) => {
         <Dialog.Positioner>
           <Dialog.Content w="min(1100px, 90vw)" maxW="min(1100px, 90vw)" _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
             <Dialog.Header>
-              <HStack justify="space-between" pr={10}>
-                <Dialog.Title fontSize="2xl">Product Details</Dialog.Title>
-                {notificationSettings && (
-                  <ProductNotificationsMenu
-                    settings={notificationSettings}
-                    onUpdate={(patch) =>
-                      updateNotificationSettings(productId, patch)
-                    }
-                  />
-                )}
-              </HStack>
+              <Dialog.Title fontSize="2xl">Product Details</Dialog.Title>
             </Dialog.Header>
 
             <Dialog.Body>
@@ -67,9 +57,19 @@ export const productDetailDialog = createOverlay((props: Props) => {
             </Dialog.Body>
 
             <Dialog.Footer>
-              <Button colorPalette="red" variant="outline" onClick={() => deleteProductDialog.open("a", {productId, refreshProducts})}>
-                Delete product from Collection
-              </Button>
+              <HStack gap={3}>
+                {notificationSettings && (
+                  <ProductNotificationsMenu
+                    settings={notificationSettings}
+                    onUpdate={(patch) =>
+                      updateNotificationSettings(productId, patch)
+                    }
+                  />
+                )}
+                <Button colorPalette="red" variant="outline" onClick={() => deleteProductDialog.open("a", {productId, refreshProducts})}>
+                  Delete product from Collection
+                </Button>
+              </HStack>
             </Dialog.Footer>
             <DialogCloseTrigger />
           </Dialog.Content>

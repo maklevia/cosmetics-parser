@@ -4,7 +4,7 @@ import { useUpdateNotificationSettings } from "./hooks/useUpdateNotificationSett
 
 export function NotificationSettingsCard() {
   const { user } = useAuth();
-  const { updateSettings, isLoading } = useUpdateNotificationSettings();
+  const { updateSettings } = useUpdateNotificationSettings();
 
   const settings = [
     {
@@ -34,7 +34,6 @@ export function NotificationSettingsCard() {
                 onCheckedChange={(details) =>
                   updateSettings({ [setting.key]: details.checked })
                 }
-                disabled={isLoading}
               >
                 <Switch.HiddenInput />
                 <Switch.Control>

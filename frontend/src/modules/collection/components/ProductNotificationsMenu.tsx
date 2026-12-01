@@ -25,8 +25,8 @@ export function ProductNotificationsMenu({ settings, onUpdate }: Props) {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Notification settings">
-          🔔
+        <Button variant="outline">
+          🔔 Notifications for the product
         </Button>
       </Popover.Trigger>
       <Popover.Positioner>
