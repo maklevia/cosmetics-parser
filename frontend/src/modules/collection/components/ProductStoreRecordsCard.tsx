@@ -5,20 +5,27 @@ import {
   Button,
   Card,
   HStack,
+  IconButton,
   Image,
+  Menu,
   Stack,
   Text,
 } from "@chakra-ui/react";
+import { LuEllipsisVertical } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 interface ProductStoreRecordsCardProps {
   products: ProductRecord[];
   storeName: string;
+  onReplaceRecord?: (record: ProductRecord) => void;
+  onRevertRecord?: (record: ProductRecord) => void;
 }
 
 export function ProductStoreRecordsCard({
   products,
   storeName,
+  onReplaceRecord,
+  onRevertRecord,
 }: ProductStoreRecordsCardProps) {
   const firstProduct = products[0];
 
@@ -106,10 +113,47 @@ export function ProductStoreRecordsCard({
                     <Badge colorPalette={product.inStock ? "green" : "red"} variant="subtle">
                       {product.inStock ? "In stock" : "Out of stock"}
                     </Badge>
+                    {product.isOverridden && (
+                      <Badge colorPalette="purple" variant="subtle">
+                        Custom
+                      </Badge>
+                    )}
+                    {(onReplaceRecord || (onRevertRecord && product.isOverridden)) && (
+                      <Menu.Root>
+                        <Menu.Trigger
+                          asChild
+                          aria-label="Store record actions"
+                        >
+                          <IconButton variant="ghost" size="xs">
+                            <LuEllipsisVertical />
+                          </IconButton>
+                        </Menu.Trigger>
+                        <Menu.Positioner>
+                          <Menu.Content>
+                            {onReplaceRecord && (
+                              <Menu.Item
+                                value="replace"
+                                onSelect={() => onReplaceRecord(product)}
+                              >
+                                Replace with custom link
+                              </Menu.Item>
+                            )}
+                            {onRevertRecord && product.isOverridden && (
+                              <Menu.Item
+                                value="revert"
+                                onSelect={() => onRevertRecord(product)}
+                              >
+                                Revert to parsed
+                              </Menu.Item>
+                            )}
+                          </Menu.Content>
+                        </Menu.Positioner>
+                      </Menu.Root>
+                    )}
                   </HStack>
                 </HStack>
 
-                {product.lowestMonthPrice && (
+                {!product.isOverridden && product.lowestMonthPrice && (
                   <Text fontSize="xs" color="fg.muted" mt={1}>
                     Lowest price for the last month: ₴{product.lowestMonthPrice}
                   </Text>

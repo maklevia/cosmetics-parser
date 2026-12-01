@@ -18,6 +18,7 @@ interface HookOutput {
         productId: number,
         patch: Partial<ProductNotificationSettings>,
     ) => Promise<void>;
+    removeRecordOverride: (productId: number, recordId: number) => Promise<void>;
 }
 
 export function useProductDetails(): HookOutput {
@@ -55,5 +56,18 @@ export function useProductDetails(): HookOutput {
         [],
     );
 
-    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings}
+    const removeRecordOverride = useCallback(
+        async (productId: number, recordId: number) => {
+            try {
+                await api.delete(`/product/${productId}/records/${recordId}/override`);
+            } catch {
+                toaster.error({ title: "Failed to revert the store record" });
+                return;
+            }
+            await showDetails(productId);
+        },
+        [showDetails],
+    );
+
+    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride}
 }

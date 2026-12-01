@@ -7,6 +7,7 @@ import { formatStoreName } from "@fe/utils/stringUtils";
 import { useProductDetails } from "@fe/modules/collection/components/CollectionArea/hooks/useProductDetails";
 import { useAuth } from "@fe/modules/auth/hooks/useAuth";
 import { deleteProductDialog } from "@fe/modules/collection/components/CollectionArea/components/DeleteProductDialog";
+import { replaceStoreRecordDialog } from "@fe/modules/collection/components/ReplaceStoreRecordDialog";
 import { DialogCloseTrigger } from "@fe/components/ui/dialog";
 import { useEffect, useRef } from "react";
 
@@ -18,12 +19,23 @@ interface Props {
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
   const { user } = useAuth();
-  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings } = useProductDetails();
+  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     showDetails(productId);
   }, [productId, showDetails]);
+
+  const handleReplaceRecord = (record: ProductRecord) => {
+    if (!record.recordId) return;
+
+    replaceStoreRecordDialog.open("a", {
+      productId,
+      recordId: record.recordId,
+      storeName: formatStoreName(record.storeName),
+      onSaved: () => showDetails(productId),
+    });
+  };
 
   return (
     <Dialog.Root {...props} size="xl" placement="center" initialFocusEl={() => contentRef.current}>
@@ -52,6 +64,12 @@ export const productDetailDialog = createOverlay((props: Props) => {
                       key={storeName}
                       products={products}
                       storeName={formatStoreName(storeName)}
+                      onReplaceRecord={handleReplaceRecord}
+                      onRevertRecord={(record) => {
+                        if (record.recordId) {
+                          removeRecordOverride(productId, record.recordId);
+                        }
+                      }}
                     />
                   ))}
                 </HStack>
