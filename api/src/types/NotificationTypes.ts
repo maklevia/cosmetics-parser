@@ -25,3 +25,18 @@ export interface PendingNotifData {
   telegramAccountId: number;
   priceDropsData: PriceDropDInfo[];
 }
+
+export interface BackInStockInfo {
+  queueId: number;
+  productName: string;
+  productId: number;
+  storeName: StoreName;
+  productLink: string;
+  image?: string;
+}
+
+export interface PendingBackInStockData {
+  userId: number;
+  telegramAccountId: number;
+  backInStockData: BackInStockInfo[];
+}

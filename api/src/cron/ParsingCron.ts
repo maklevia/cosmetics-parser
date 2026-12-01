@@ -171,6 +171,13 @@ export class ParsingCron {
             newRecordData.price,
           );
         }
+
+        if (!oldRecord.inStock && newRecordData.inStock) {
+          await notifRepositories.createBackInStockQueue(
+            oldRecord.id,
+            oldRecord.product.id,
+          );
+        }
       }
     } catch (error) {
       if (!(error instanceof AppError)) {

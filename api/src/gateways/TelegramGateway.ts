@@ -1,5 +1,5 @@
 import { ChannelNotificationError } from "@api/errors/ChannelErrors.js";
-import { BaseGateway, PriceDropItem } from "@api/gateways/BaseGateway.js";
+import { BackInStockItem, BaseGateway, PriceDropItem } from "@api/gateways/BaseGateway.js";
 import { formatStoreName } from "@api/utils/formatStoreName.js";
 import { getEnvOrThrow } from "@api/utils/getEnvOrThrow.js";
 
@@ -47,6 +47,41 @@ export class TelegramGateway implements BaseGateway {
 
     await this.sendMessage(channelAccountId, message, {
       inline_keyboard: [[{ text: "See products 💄", callback_data: `pd:${batchId}:0` }]]
+    });
+  }
+
+  async sendBackInStockNotification(
+    channelAccountId: number,
+    item: BackInStockItem,
+    batchId: string,
+  ): Promise<void> {
+    const message =
+      `✅ <b>Back in Stock!</b>\n\n` +
+      `💄 <b>${item.name}</b>\n` +
+      `📦 Available again on <b>${formatStoreName(item.storeName)}</b>\n\n` +
+      `<i><a href="${item.link}">Tap here to view the product</a></i>`;
+
+    const markup = {
+      inline_keyboard: [[{ text: "See products 💄", callback_data: `bis:${batchId}:0` }]]
+    };
+
+    if (item.image) {
+      await this.sendPhoto(channelAccountId, message, item.image, markup);
+    } else {
+      await this.sendMessage(channelAccountId, message, markup);
+    }
+  }
+
+  async sendBackInStockSummary(
+    channelAccountId: number,
+    count: number,
+    batchId: string,
+  ): Promise<void> {
+    const message = `✅ <b>Back in Stock!</b>\n\n<b>` +
+    `${count} products</b> from your collection are available again!`;
+
+    await this.sendMessage(channelAccountId, message, {
+      inline_keyboard: [[{ text: "See products 💄", callback_data: `bis:${batchId}:0` }]]
     });
   }
 

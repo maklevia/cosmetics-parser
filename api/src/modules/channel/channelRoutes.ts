@@ -11,3 +11,4 @@ channelRoutes.post('/:channel/bind', channelMiddleware, channelController.bindCh
 channelRoutes.get('/:channel/generateLink', authMiddleware, channelController.generateChannelLink);
 channelRoutes.get('/telegram/status/:telegramAccountId', channelMiddleware, channelController.checkTelegramStatus);
 channelRoutes.get('/drops/batch/:batchId', channelMiddleware, channelController.getDropsByBatch);
+channelRoutes.get('/back-in-stock/batch/:batchId', channelMiddleware, channelController.getBackInStockByBatch);

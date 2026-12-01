@@ -68,4 +68,18 @@ export class ChannelController {
 
     res.status(200).json({ drops });
   }
+
+  getBackInStockByBatch = async (req: Request, res: Response) => {
+    const batchId = req.params.batchId;
+
+    if (!batchId) {
+      throw new ValidationError('Batch ID is required');
+    }
+
+    const { NotificationService } = await import("@api/modules/notification/NotificationService.js");
+    const notifService = new NotificationService();
+    const items = await notifService.getBackInStockByBatchId(batchId);
+
+    res.status(200).json({ items });
+  }
 }

@@ -3,12 +3,14 @@ import { User } from "@api/modules/user/User.js";
 import { Product } from "@api/modules/product/Product.js";
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
 import { PriceDropQueue, PriceDropQueueStatus } from "@api/modules/notification/PriceDropQueue.js";
+import { BackInStockQueue } from "@api/modules/notification/BackInStockQueue.js";
 import { UserNotification } from "@api/modules/notification/UserNotification.js";
 import { In, LessThan } from "typeorm";
-import { PendingNotifData } from "@api/types/NotificationTypes.js";
+import { PendingBackInStockData, PendingNotifData } from "@api/types/NotificationTypes.js";
 
 export class NotificationRepository {
   private queueRepo = AppDataSource.getRepository(PriceDropQueue);
+  private backInStockQueueRepo = AppDataSource.getRepository(BackInStockQueue);
   private notifRepo = AppDataSource.getRepository(UserNotification);
   private userRepo = AppDataSource.getRepository(User);
 
@@ -57,9 +59,55 @@ export class NotificationRepository {
       .innerJoin('queue.storeRecord', 'storeRecord')
       .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
       .andWhere('collection.notifyOnPriceDrop = :notify', { notify: true })
+      .andWhere('user.notifyPriceDrop = :userNotify', { userNotify: true })
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
       .getRawMany<PendingNotifData>();
+  }
+
+  async createBackInStockQueue(
+    storeRecordId: number,
+    productId: number,
+  ): Promise<void> {
+    const queue = new BackInStockQueue();
+    queue.storeRecord = { id: storeRecordId } as StoreRecord;
+    queue.product = { id: productId } as Product;
+
+    await this.backInStockQueueRepo.insert(queue);
+  }
+
+  async updateBackInStockQueue(queue_ids: number[]): Promise<void> {
+    await this.backInStockQueueRepo.update(
+      { id: In(queue_ids) },
+      { status: PriceDropQueueStatus.PROCESSED },
+    );
+  }
+
+  async getPendingBackInStockData(): Promise<PendingBackInStockData[]> {
+    return await this.userRepo
+      .createQueryBuilder("user")
+      .select('user.id', 'userId')
+      .addSelect('user.telegramAccountId', 'telegramAccountId')
+      .addSelect(`
+        json_agg(
+            json_build_object(
+                'queueId', queue.id,
+                'productName', storeRecord.product_store_name,
+                'productId', storeRecord.product_id,
+                'storeName', storeRecord.store_name,
+                'productLink', storeRecord.link,
+                'image', "storeRecord"."image"
+            )
+        )`, 'backInStockData')
+      .innerJoin('user.collections', 'collection')
+      .innerJoin(BackInStockQueue, 'queue', 'queue.product_id = collection.product_id')
+      .innerJoin('queue.storeRecord', 'storeRecord')
+      .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
+      .andWhere('collection.notify_back_in_stock = :notify', { notify: true })
+      .andWhere('user.notify_back_in_stock = :userNotify', { userNotify: true })
+      .groupBy('user.id')
+      .addGroupBy('user.telegramAccountId')
+      .getRawMany<PendingBackInStockData>();
   }
 
   async createUserNotification(
@@ -84,6 +132,11 @@ export class NotificationRepository {
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
     await this.queueRepo.delete({
+      status: PriceDropQueueStatus.PROCESSED,
+      createdAt: LessThan(sevenDaysAgo),
+    });
+
+    await this.backInStockQueueRepo.delete({
       status: PriceDropQueueStatus.PROCESSED,
       createdAt: LessThan(sevenDaysAgo),
     });
@@ -117,6 +170,26 @@ export class NotificationRepository {
         'storeRecord.image AS "image"',
         'queue.old_price AS "oldPrice"',
         'queue.new_price AS "newPrice"'
+      ])
+      .innerJoin('queue.storeRecord', 'storeRecord')
+      .where('queue.batch_id = :batchId', { batchId })
+      .andWhere('queue.status = :status', { status: PriceDropQueueStatus.PROCESSED })
+      .orderBy('queue.id', 'ASC')
+      .getRawMany();
+  }
+
+  async assignBackInStockBatchId(queueIds: number[], batchId: string): Promise<void> {
+    await this.backInStockQueueRepo.update({ id: In(queueIds) }, { batchId });
+  }
+
+  async getBackInStockByBatchId(batchId: string): Promise<any[]> {
+    return await this.backInStockQueueRepo
+      .createQueryBuilder("queue")
+      .select([
+        'storeRecord.product_store_name AS "name"',
+        'storeRecord.store_name AS "storeName"',
+        'storeRecord.link AS "link"',
+        'storeRecord.image AS "image"'
       ])
       .innerJoin('queue.storeRecord', 'storeRecord')
       .where('queue.batch_id = :batchId', { batchId })
