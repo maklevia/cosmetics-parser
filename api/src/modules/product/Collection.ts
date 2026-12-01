@@ -11,6 +11,9 @@ import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGenerat
         @Column({name: "notify_on_price_drop", type: "boolean", default: true})
         notifyOnPriceDrop: boolean
 
+        @Column({name: "notify_back_in_stock", type: "boolean", default: true})
+        notifyBackInStock: boolean
+
         @CreateDateColumn({name: "created_at", type: "timestamptz"})
         createdAt: Date;
 

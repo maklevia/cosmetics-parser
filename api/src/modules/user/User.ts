@@ -18,6 +18,12 @@ import { Column, CreateDateColumn, UpdateDateColumn, Entity, OneToMany, PrimaryG
         @Column({type: "varchar", length: 25, nullable: true})
         name: string;
 
+        @Column({name: "notify_price_drop", type: "boolean", default: true})
+        notifyPriceDrop: boolean;
+
+        @Column({name: "notify_back_in_stock", type: "boolean", default: true})
+        notifyBackInStock: boolean;
+
         @Column({name: "telegram_account_id", type: "int", nullable: true, unique: true})
         telegramAccountId: number | null;
 
