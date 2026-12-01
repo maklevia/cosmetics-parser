@@ -60,6 +60,17 @@ export class ProductRepository {
     return foundCollection;
   }
 
+  async updateCollectionNotificationSettings(
+    userId: number,
+    productId: number,
+    settings: Partial<Pick<Collection, 'notifyOnPriceDrop' | 'notifyBackInStock'>>,
+  ): Promise<void> {
+    await this.collectionRepo.update(
+      { user: { id: userId }, product: { id: productId } },
+      settings,
+    );
+  }
+
   async createCollection(userId: number, productId: number): Promise<void> {
     const newCollection = new Collection();
     newCollection.user = { id: userId } as any;

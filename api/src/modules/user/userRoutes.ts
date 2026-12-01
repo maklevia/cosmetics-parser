@@ -8,3 +8,4 @@ const userController = new UserController();
 
 userRoutes.get('/profile', authMiddleware, userController.getUserInfo);
 userRoutes.patch('/updateName', authMiddleware, userController.updateUserName);
+userRoutes.patch('/notification-settings', authMiddleware, userController.updateNotificationSettings);
