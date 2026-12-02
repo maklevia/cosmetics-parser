@@ -19,7 +19,7 @@ interface Props {
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
   const { user } = useAuth();
-  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride } = useProductDetails();
+  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride, removeCustomRecord } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,7 +27,15 @@ export const productDetailDialog = createOverlay((props: Props) => {
   }, [productId, showDetails]);
 
   const handleReplaceRecord = (record: ProductRecord) => {
-    if (!record.recordId) return;
+    if (!record.recordId || record.isUserAdded) {
+      // user-added rows have no platform record to override — re-run the add flow
+      replaceStoreRecordDialog.open("a", {
+        productId,
+        storeName: formatStoreName(record.storeName),
+        onSaved: () => showDetails(productId),
+      });
+      return;
+    }
 
     replaceStoreRecordDialog.open("a", {
       productId,
@@ -70,6 +78,16 @@ export const productDetailDialog = createOverlay((props: Props) => {
                           removeRecordOverride(productId, record.recordId);
                         }
                       }}
+                      onAddCustomLink={() =>
+                        replaceStoreRecordDialog.open("a", {
+                          productId,
+                          storeName: formatStoreName(storeName),
+                          onSaved: () => showDetails(productId),
+                        })
+                      }
+                      onRemoveRecord={(record) =>
+                        removeCustomRecord(productId, record.storeName)
+                      }
                     />
                   ))}
                 </HStack>

@@ -1,5 +1,6 @@
 import { api } from "@fe/config/api"
 import type { ParsedProducts } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
+import type { StoreName } from "@fe/types/store.typedefs";
 import { useState, useCallback } from "react";
 import { isAxiosError } from "axios";
 import { toaster } from "@fe/components/ui/toaster";
@@ -19,6 +20,7 @@ interface HookOutput {
         patch: Partial<ProductNotificationSettings>,
     ) => Promise<void>;
     removeRecordOverride: (productId: number, recordId: number) => Promise<void>;
+    removeCustomRecord: (productId: number, storeName: StoreName) => Promise<void>;
 }
 
 export function useProductDetails(): HookOutput {
@@ -69,5 +71,18 @@ export function useProductDetails(): HookOutput {
         [showDetails],
     );
 
-    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride}
+    const removeCustomRecord = useCallback(
+        async (productId: number, storeName: StoreName) => {
+            try {
+                await api.delete(`/product/${productId}/custom-link/${storeName}`);
+            } catch {
+                toaster.error({ title: "Failed to remove the custom record" });
+                return;
+            }
+            await showDetails(productId);
+        },
+        [showDetails],
+    );
+
+    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride, removeCustomRecord}
 }

@@ -10,7 +10,7 @@ import {
 } from "@chakra-ui/react";
 import { DialogCloseTrigger } from "@fe/components/ui/dialog";
 import { variantPickerDialog } from "@fe/modules/collection/components/VariantPickerDialog";
-import type { StoreRecordOverrideResponse } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
+import type { CustomLinkResponse } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
 import { api } from "@fe/config/api";
 import { useCheckLink } from "@fe/modules/collection/hooks/useCheckLink";
 import { isAxiosError } from "axios";
@@ -18,13 +18,13 @@ import { useRef, useState } from "react";
 
 interface Props {
   productId: number;
-  recordId: number;
   storeName: string;
+  recordId?: number;
   onSaved: () => void | Promise<void>;
 }
 
 export const replaceStoreRecordDialog = createOverlay((props: Props) => {
-  const { productId, recordId, storeName, onSaved } = props;
+  const { productId, storeName, recordId, onSaved } = props;
   const [customUrl, setCustomUrl] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -33,11 +33,16 @@ export const replaceStoreRecordDialog = createOverlay((props: Props) => {
 
   const saveOverride = async (
     variantId?: string,
-  ): Promise<StoreRecordOverrideResponse> => {
-    const response = await api.put(
-      `/product/${productId}/records/${recordId}/override`,
-      { customUrl: customUrl.trim(), variantId },
-    );
+  ): Promise<CustomLinkResponse> => {
+    const response = recordId
+      ? await api.put(
+          `/product/${productId}/records/${recordId}/override`,
+          { customUrl: customUrl.trim(), variantId },
+        )
+      : await api.post(`/product/${productId}/custom-link`, {
+          customUrl: customUrl.trim(),
+          variantId,
+        });
     return response.data;
   };
 
@@ -102,14 +107,17 @@ export const replaceStoreRecordDialog = createOverlay((props: Props) => {
         <Dialog.Positioner>
           <Dialog.Content w="min(560px, 90vw)" _dark={{ bg: "#4A3535" }} ref={contentRef} tabIndex={-1}>
             <Dialog.Header>
-              <Dialog.Title fontSize="xl">Replace {storeName} record</Dialog.Title>
+              <Dialog.Title fontSize="xl">
+                {recordId ? `Replace ${storeName} record` : `Add ${storeName} record`}
+              </Dialog.Title>
             </Dialog.Header>
 
             <Dialog.Body>
               <VStack gap={4} alignItems="stretch">
                 <Text color="fg.muted" fontSize="sm">
-                  Paste a direct link to the product variant on {storeName}. It will replace
-                  the parsed record for you only.
+                  {recordId
+                    ? `Paste a direct link to the product variant on ${storeName}. It will replace the parsed record for you only.`
+                    : `Paste a direct link to the product on ${storeName}. It will add this record for you only.`}
                 </Text>
 
                 <Input
