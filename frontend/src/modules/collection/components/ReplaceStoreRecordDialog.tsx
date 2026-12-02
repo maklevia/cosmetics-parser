@@ -44,12 +44,12 @@ export const replaceStoreRecordDialog = createOverlay((props: Props) => {
   const submitVariant = async (variantId: string): Promise<boolean> => {
     const response = await saveOverride(variantId);
 
-    if (response?.status === "saved") {
-      await onSaved();
-      return true;
+    if (response?.status !== "saved") {
+      throw new Error("Variant could not be saved");
     }
 
-    return false;
+    await onSaved();
+    return true;
   };
 
   const handleSave = async () => {
