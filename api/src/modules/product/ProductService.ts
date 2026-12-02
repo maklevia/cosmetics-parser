@@ -203,18 +203,33 @@ export class ProductService {
       );
     }
 
-    const urlVariantId =
-      variantId ??
-      parser.extractVariantIdFromLink(storeName, customUrl) ??
-      undefined;
-
     const parsedProduct = await parser.parseSingleProduct(customUrl);
 
     if (!parsedProduct) {
       throw new BadGatewayError("Could not parse the custom link");
     }
 
-    if (!urlVariantId && parsedProduct.variants && parsedProduct.variants.length > 1) {
+    // Second call: the variant was picked in the dialog
+    if (variantId) {
+      const offer = parser.selectOfferFromProduct(
+        storeName,
+        parsedProduct,
+        variantId,
+      );
+
+      if (!offer) {
+        throw new BadGatewayError(
+          "Could not find the selected variant on the page. Please try again.",
+        );
+      }
+
+      await this.saveOverrideSnapshot(userId, recordId, customUrl, offer);
+      return { status: "saved" };
+    }
+
+    // First call: mirror the initial parse flow — a multi-variant page
+    // always goes through the picker instead of silently saving a default
+    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
       return {
         status: "needs_variant",
         customUrl,
@@ -228,28 +243,16 @@ export class ProductService {
       };
     }
 
-    const offer = urlVariantId
-      ? parser.selectOfferFromProduct(storeName, parsedProduct, urlVariantId)
-      : parsedProduct.variants && parsedProduct.variants.length === 1
+    const offer =
+      parsedProduct.variants && parsedProduct.variants.length === 1
         ? parsedProduct.variants[0].offers[0] ?? null
         : parsedProduct;
 
     if (!offer) {
-      throw new BadGatewayError(
-        "Could not find the selected variant on the page — paste a direct link to the specific variant",
-      );
+      throw new BadGatewayError("Could not parse the custom link");
     }
 
-    await productRepository.saveStoreRecordOverride(userId, recordId, {
-      customUrl,
-      productStoreName: offer.name,
-      latestPrice: offer.price ?? null,
-      inStock: offer.inStock,
-      image: offer.image ?? null,
-      variantId: offer.variantId ?? urlVariantId ?? null,
-      options: offer.options ?? null,
-    });
-
+    await this.saveOverrideSnapshot(userId, recordId, customUrl, offer);
     return { status: "saved" };
   }
 
@@ -282,6 +285,23 @@ export class ProductService {
     }
 
     return record;
+  }
+
+  private async saveOverrideSnapshot(
+    userId: number,
+    recordId: number,
+    customUrl: string,
+    offer: ParsedProduct,
+  ): Promise<void> {
+    await productRepository.saveStoreRecordOverride(userId, recordId, {
+      customUrl,
+      productStoreName: offer.name,
+      latestPrice: offer.price ?? null,
+      inStock: offer.inStock,
+      image: offer.image ?? null,
+      variantId: offer.variantId ?? null,
+      options: offer.options ?? null,
+    });
   }
 
   private async applyRecordOverrides(
