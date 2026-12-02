@@ -1,11 +1,11 @@
 import { ParserOrchestrator } from "@api/parsers/ParserOrchestrator.js";
 import {
   CollectionProductResponse,
+  CustomLinkResponse,
   ParsedProduct,
   ParseResponse,
   ParseResult,
   ParsedStoreProduct,
-  StoreRecordOverrideResponse,
   StoreRecordWithLowestPrice,
   VariantOptions,
 } from "@api/types/ProductTypes.js";
@@ -154,6 +154,10 @@ export class ProductService {
       );
     }
 
+    if (userId) {
+      await this.appendUserAddedRecords(storeProducts, userId, productId);
+    }
+
     return { storeRecords: storeProducts, notificationSettings };
   }
 
@@ -189,7 +193,7 @@ export class ProductService {
     recordId: number,
     customUrl: string,
     variantId?: string,
-  ): Promise<StoreRecordOverrideResponse> {
+  ): Promise<CustomLinkResponse> {
     const record = await this.getOwnedStoreRecord(
       userId,
       productId,
@@ -203,11 +207,7 @@ export class ProductService {
       );
     }
 
-    const parsedProduct = await parser.parseSingleProduct(customUrl);
-
-    if (!parsedProduct) {
-      throw new BadGatewayError("Could not parse the custom link");
-    }
+    const parsedProduct = await this.parseCustomLink(customUrl);
 
     // Second call: the variant was picked in the dialog
     if (variantId) {
@@ -230,17 +230,7 @@ export class ProductService {
     // First call: mirror the initial parse flow — a multi-variant page
     // always goes through the picker instead of silently saving a default
     if (parsedProduct.variants && parsedProduct.variants.length > 1) {
-      return {
-        status: "needs_variant",
-        customUrl,
-        primaryStore: storeName,
-        product: {
-          name: parsedProduct.baseName ?? parsedProduct.name,
-          brand: parsedProduct.brand,
-          image: parsedProduct.image,
-        },
-        options: parsedProduct.variants,
-      };
+      return this.needsVariantResponse(customUrl, storeName, parsedProduct);
     }
 
     const offer =
@@ -254,6 +244,94 @@ export class ProductService {
 
     await this.saveOverrideSnapshot(userId, recordId, customUrl, offer);
     return { status: "saved" };
+  }
+
+  async addCustomLinkRecord(
+    userId: number,
+    productId: number,
+    customUrl: string,
+    variantId?: string,
+  ): Promise<CustomLinkResponse> {
+    const collectionRecord =
+      await productRepository.findCollectionByUserProductId(userId, productId);
+    if (!collectionRecord) {
+      throw new NotFoundError("Product not found in your collection");
+    }
+
+    const storeName = parser.getStoreNameFromLink(customUrl);
+
+    // a parsed record for this store belongs to the replace flow instead
+    const existingRecord =
+      await productRepository.findStoreRecordByProductAndStore(
+        productId,
+        storeName,
+      );
+    if (existingRecord) {
+      throw new ConflictError(
+        "This product already has a parsed record for this store — replace it instead",
+      );
+    }
+
+    const parsedProduct = await this.parseCustomLink(customUrl);
+
+    // Second call: the variant was picked in the dialog — save every
+    // offer of the option (e.g. both makeup warehouses)
+    if (variantId) {
+      const offers = parsedProduct.variants?.find(
+        (option) => option.optionId === variantId,
+      )?.offers;
+
+      if (!offers?.length) {
+        throw new BadGatewayError(
+          "Could not find the selected variant on the page. Please try again.",
+        );
+      }
+
+      await productRepository.saveUserAddedRecords(
+        userId,
+        productId,
+        storeName,
+        customUrl,
+        offers,
+      );
+      return { status: "saved" };
+    }
+
+    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
+      return this.needsVariantResponse(customUrl, storeName, parsedProduct);
+    }
+
+    const offers =
+      parsedProduct.variants && parsedProduct.variants.length === 1
+        ? parsedProduct.variants[0].offers
+        : [parsedProduct];
+
+    await productRepository.saveUserAddedRecords(
+      userId,
+      productId,
+      storeName,
+      customUrl,
+      offers,
+    );
+    return { status: "saved" };
+  }
+
+  async removeCustomLinkRecord(
+    userId: number,
+    productId: number,
+    storeName: StoreName,
+  ): Promise<void> {
+    const collectionRecord =
+      await productRepository.findCollectionByUserProductId(userId, productId);
+    if (!collectionRecord) {
+      throw new NotFoundError("Product not found in your collection");
+    }
+
+    await productRepository.deleteUserAddedRecords(
+      userId,
+      productId,
+      storeName,
+    );
   }
 
   async removeStoreRecordOverride(
@@ -304,6 +382,64 @@ export class ProductService {
     });
   }
 
+  private async parseCustomLink(
+    customUrl: string,
+  ): Promise<ParsedStoreProduct> {
+    const parsedProduct = await parser.parseSingleProduct(customUrl);
+
+    if (!parsedProduct) {
+      throw new BadGatewayError("Could not parse the custom link");
+    }
+
+    return parsedProduct;
+  }
+
+  private needsVariantResponse(
+    customUrl: string,
+    storeName: StoreName,
+    parsedProduct: ParsedStoreProduct,
+  ): CustomLinkResponse {
+    return {
+      status: "needs_variant",
+      customUrl,
+      primaryStore: storeName,
+      product: {
+        name: parsedProduct.baseName ?? parsedProduct.name,
+        brand: parsedProduct.brand,
+        image: parsedProduct.image,
+      },
+      options: parsedProduct.variants!,
+    };
+  }
+
+  private async appendUserAddedRecords(
+    storeProducts: Record<StoreName, ParsedProduct[]>,
+    userId: number,
+    productId: number,
+  ): Promise<void> {
+    const userAdded = await productRepository.findUserAddedRecords(
+      userId,
+      productId,
+    );
+
+    for (const row of userAdded) {
+      if (!row.storeName) continue;
+
+      storeProducts[row.storeName].push({
+        name: row.productStoreName ?? "",
+        brand: row.product?.brand ?? "",
+        price: row.latestPrice ?? undefined,
+        inStock: row.inStock,
+        image: row.image ?? undefined,
+        link: row.customUrl ?? "",
+        storeName: row.storeName,
+        variantId: row.variantId ?? undefined,
+        options: row.options ?? undefined,
+        isUserAdded: true,
+      });
+    }
+  }
+
   private async applyRecordOverrides(
     records: StoreRecordWithLowestPrice[],
     userId: number,
@@ -318,7 +454,11 @@ export class ProductService {
     }
 
     const overridesByRecordId = new Map(
-      overrides.map((override) => [override.storeRecord.id, override]),
+      overrides.flatMap((override) =>
+        override.storeRecord
+          ? [[override.storeRecord.id, override] as const]
+          : [],
+      ),
     );
 
     return records.flatMap((record) => {
@@ -383,6 +523,10 @@ export class ProductService {
     }
 
     const products = this.groupStoreRecordsByStore(existingStoreRecords);
+
+    if (userId) {
+      await this.appendUserAddedRecords(products, userId, productId);
+    }
 
     return {
       status: "parsed",

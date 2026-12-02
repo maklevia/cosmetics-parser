@@ -28,6 +28,7 @@ export interface ParsedProduct {
     options?: VariantOptions;
     recordId?: number;
     isOverridden?: boolean;
+    isUserAdded?: boolean;
 }
 
 export interface ParsedVariant {
@@ -61,7 +62,7 @@ export type ParseResponse =
   | ({ status: "needs_variant" } & NeedsVariantParseResult)
   | ({ status: "parsed"; productId: number } & ParseResult);
 
-export type StoreRecordOverrideResponse =
+export type CustomLinkResponse =
   | {
       status: "needs_variant";
       customUrl: string;

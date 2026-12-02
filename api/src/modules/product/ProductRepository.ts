@@ -10,7 +10,7 @@ import { ParsedProduct } from "@api/types/ProductTypes.js";
 import { ParseResult } from "@api/types/ProductTypes.js";
 import { StoreRecordWithLowestPrice, VariantOptions } from "@api/types/ProductTypes.js";
 import { DAY } from "@api/utils/time.js";
-import { In, LessThan } from "typeorm";
+import { In, IsNull, LessThan } from "typeorm";
 import { ValidationError } from "@api/errors/AppError.js";
 
 interface CreateStoreRecordOptions {
@@ -143,6 +143,69 @@ export class ProductRepository {
     return await this.overrideRepo.find({
       where: { parsedAt: LessThan(new Date(Date.now() - DAY)) },
       relations: { storeRecord: true },
+    });
+  }
+
+  async findStoreRecordByProductAndStore(
+    productId: number,
+    storeName: StoreName,
+  ): Promise<StoreRecord | null> {
+    return await this.storeRecordRepo.findOne({
+      where: { product: { id: productId }, storeName },
+    });
+  }
+
+  async findUserAddedRecords(
+    userId: number,
+    productId: number,
+  ): Promise<StoreRecordOverride[]> {
+    return await this.overrideRepo.find({
+      where: {
+        user: { id: userId },
+        product: { id: productId },
+        storeRecord: IsNull(),
+      },
+      relations: { product: true },
+    });
+  }
+
+  async saveUserAddedRecords(
+    userId: number,
+    productId: number,
+    storeName: StoreName,
+    customUrl: string,
+    offers: ParsedProduct[],
+  ): Promise<void> {
+    await this.deleteUserAddedRecords(userId, productId, storeName);
+
+    for (const offer of offers) {
+      const row = new StoreRecordOverride();
+      row.user = { id: userId } as any;
+      row.product = { id: productId } as Product;
+      row.storeName = storeName;
+      row.customUrl = customUrl;
+      row.productStoreName = offer.name;
+      row.latestPrice = offer.price ?? null;
+      row.inStock = offer.inStock;
+      row.image = offer.image ?? null;
+      row.variantId = offer.variantId ?? null;
+      row.options = offer.options ?? null;
+      row.parsedAt = new Date();
+
+      await this.overrideRepo.save(row);
+    }
+  }
+
+  async deleteUserAddedRecords(
+    userId: number,
+    productId: number,
+    storeName: StoreName,
+  ): Promise<void> {
+    await this.overrideRepo.delete({
+      user: { id: userId },
+      product: { id: productId },
+      storeRecord: IsNull(),
+      storeName,
     });
   }
 

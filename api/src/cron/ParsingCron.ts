@@ -199,7 +199,10 @@ export class ParsingCron {
     const slowOverrides: StoreRecordOverride[] = [];
 
     for (const override of staleOverrides) {
-      if (override.storeRecord.storeName === StoreName.Notino) {
+      const storeName = override.storeRecord?.storeName ?? override.storeName;
+      if (!storeName) continue;
+
+      if (storeName === StoreName.Notino) {
         slowOverrides.push(override);
       } else {
         fastOverrides.push(override);
@@ -279,9 +282,12 @@ export class ParsingCron {
       }
 
       for (const override of overrides) {
+        const storeName = override.storeRecord?.storeName ?? override.storeName;
+        if (!storeName) continue;
+
         const newOverrideData = override.variantId
           ? parser.selectOfferFromProduct(
-              override.storeRecord.storeName,
+              storeName,
               parsedProduct,
               override.variantId,
             )

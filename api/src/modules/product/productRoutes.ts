@@ -14,3 +14,5 @@ productRoutes.patch('/:productId/notifications', authMiddleware, productControll
 productRoutes.delete('/:productId/delete', authMiddleware, productController.deleteProductFromCollection);
 productRoutes.put('/:productId/records/:recordId/override', authMiddleware, productController.replaceStoreRecord);
 productRoutes.delete('/:productId/records/:recordId/override', authMiddleware, productController.removeStoreRecordOverride);
+productRoutes.post('/:productId/custom-link', authMiddleware, productController.addCustomLinkRecord);
+productRoutes.delete('/:productId/custom-link/:storeName', authMiddleware, productController.removeCustomLinkRecord);
