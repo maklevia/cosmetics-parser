@@ -1,7 +1,9 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique, Relation } from "typeorm";
 import { VariantOptions } from "@api/types/ProductTypes.js";
+import { StoreName } from "@api/types/Enums.js";
 import { User } from "@api/modules/user/User.js";
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
+import { Product } from "@api/modules/product/Product.js";
 
 @Entity("Store_Records_Overrides")
 @Unique(["user", "storeRecord"])
@@ -13,9 +15,16 @@ export class StoreRecordOverride {
     @JoinColumn({ name: "user_id" })
     user: Relation<User>;
 
-    @ManyToOne(() => StoreRecord, record => record.overrides, { onDelete: "CASCADE" })
+    @ManyToOne(() => StoreRecord, record => record.overrides, { onDelete: "CASCADE", nullable: true })
     @JoinColumn({ name: "store_record_id" })
-    storeRecord: Relation<StoreRecord>;
+    storeRecord: Relation<StoreRecord> | null;
+
+    @ManyToOne(() => Product, { onDelete: "CASCADE", nullable: true })
+    @JoinColumn({ name: "product_id" })
+    product: Relation<Product> | null;
+
+    @Column({ name: "store_name", type: "enum", enum: StoreName, enumName: "store_name_enum", nullable: true })
+    storeName: StoreName | null;
 
     @Column({ name: "latest_price", type: "int", nullable: true })
     latestPrice: number | null;
