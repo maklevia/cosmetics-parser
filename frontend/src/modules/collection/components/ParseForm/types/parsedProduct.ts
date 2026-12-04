@@ -18,8 +18,8 @@ export interface ProductRecord {
   variantId?: string;
   options?: VariantOptions;
   recordId?: number;
-  isOverridden?: boolean;
-  isUserAdded?: boolean;
+  isCustom?: boolean;
+  replacesRecordId?: number;
 }
 
 export interface ParsedProducts {

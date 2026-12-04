@@ -36,7 +36,7 @@ export const replaceStoreRecordDialog = createOverlay((props: Props) => {
   ): Promise<CustomLinkResponse> => {
     const response = recordId
       ? await api.put(
-          `/product/${productId}/records/${recordId}/override`,
+          `/product/${productId}/records/${recordId}/custom-link`,
           { customUrl: customUrl.trim(), variantId },
         )
       : await api.post(`/product/${productId}/custom-link`, {

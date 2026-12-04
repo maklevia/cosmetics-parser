@@ -19,7 +19,7 @@ interface Props {
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
   const { user } = useAuth();
-  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride, removeCustomRecord } = useProductDetails();
+  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeCustomRecord } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,15 +27,7 @@ export const productDetailDialog = createOverlay((props: Props) => {
   }, [productId, showDetails]);
 
   const handleReplaceRecord = (record: ProductRecord) => {
-    if (!record.recordId || record.isUserAdded) {
-      // user-added rows have no platform record to override — re-run the add flow
-      replaceStoreRecordDialog.open("a", {
-        productId,
-        storeName: formatStoreName(record.storeName),
-        onSaved: () => showDetails(productId),
-      });
-      return;
-    }
+    if (!record.recordId) return;
 
     replaceStoreRecordDialog.open("a", {
       productId,
@@ -73,11 +65,6 @@ export const productDetailDialog = createOverlay((props: Props) => {
                       products={products}
                       storeName={formatStoreName(storeName)}
                       onReplaceRecord={handleReplaceRecord}
-                      onRevertRecord={(record) => {
-                        if (record.recordId) {
-                          removeRecordOverride(productId, record.recordId);
-                        }
-                      }}
                       onAddCustomLink={() =>
                         replaceStoreRecordDialog.open("a", {
                           productId,
@@ -85,9 +72,11 @@ export const productDetailDialog = createOverlay((props: Props) => {
                           onSaved: () => showDetails(productId),
                         })
                       }
-                      onRemoveRecord={(record) =>
-                        removeCustomRecord(productId, record.storeName)
-                      }
+                      onRemoveRecord={(record) => {
+                        if (record.recordId) {
+                          removeCustomRecord(productId, record.recordId);
+                        }
+                      }}
                     />
                   ))}
                 </HStack>

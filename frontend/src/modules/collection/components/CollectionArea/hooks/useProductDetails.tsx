@@ -1,6 +1,5 @@
 import { api } from "@fe/config/api"
 import type { ParsedProducts } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
-import type { StoreName } from "@fe/types/store.typedefs";
 import { useState, useCallback } from "react";
 import { isAxiosError } from "axios";
 import { toaster } from "@fe/components/ui/toaster";
@@ -19,8 +18,7 @@ interface HookOutput {
         productId: number,
         patch: Partial<ProductNotificationSettings>,
     ) => Promise<void>;
-    removeRecordOverride: (productId: number, recordId: number) => Promise<void>;
-    removeCustomRecord: (productId: number, storeName: StoreName) => Promise<void>;
+    removeCustomRecord: (productId: number, recordId: number) => Promise<void>;
 }
 
 export function useProductDetails(): HookOutput {
@@ -58,23 +56,10 @@ export function useProductDetails(): HookOutput {
         [],
     );
 
-    const removeRecordOverride = useCallback(
+    const removeCustomRecord = useCallback(
         async (productId: number, recordId: number) => {
             try {
-                await api.delete(`/product/${productId}/records/${recordId}/override`);
-            } catch {
-                toaster.error({ title: "Failed to revert the store record" });
-                return;
-            }
-            await showDetails(productId);
-        },
-        [showDetails],
-    );
-
-    const removeCustomRecord = useCallback(
-        async (productId: number, storeName: StoreName) => {
-            try {
-                await api.delete(`/product/${productId}/custom-link/${storeName}`);
+                await api.delete(`/product/${productId}/records/${recordId}/custom-link`);
             } catch {
                 toaster.error({ title: "Failed to remove the custom record" });
                 return;
@@ -84,5 +69,5 @@ export function useProductDetails(): HookOutput {
         [showDetails],
     );
 
-    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeRecordOverride, removeCustomRecord}
+    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeCustomRecord}
 }

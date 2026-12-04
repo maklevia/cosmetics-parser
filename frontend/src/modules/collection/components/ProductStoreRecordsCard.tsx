@@ -18,7 +18,6 @@ interface ProductStoreRecordsCardProps {
   products: ProductRecord[];
   storeName: string;
   onReplaceRecord?: (record: ProductRecord) => void;
-  onRevertRecord?: (record: ProductRecord) => void;
   onAddCustomLink?: () => void;
   onRemoveRecord?: (record: ProductRecord) => void;
 }
@@ -27,7 +26,6 @@ export function ProductStoreRecordsCard({
   products,
   storeName,
   onReplaceRecord,
-  onRevertRecord,
   onAddCustomLink,
   onRemoveRecord,
 }: ProductStoreRecordsCardProps) {
@@ -134,14 +132,13 @@ export function ProductStoreRecordsCard({
                     <Badge colorPalette={product.inStock ? "green" : "red"} variant="subtle">
                       {product.inStock ? "In stock" : "Out of stock"}
                     </Badge>
-                    {(product.isOverridden || product.isUserAdded) && (
+                    {product.isCustom && (
                       <Badge colorPalette="purple" variant="subtle">
                         Custom
                       </Badge>
                     )}
                     {(onReplaceRecord ||
-                      (onRevertRecord && product.isOverridden) ||
-                      (onRemoveRecord && product.isUserAdded)) && (
+                      (onRemoveRecord && product.isCustom)) && (
                       <Menu.Root>
                         <Menu.Trigger
                           asChild
@@ -161,20 +158,14 @@ export function ProductStoreRecordsCard({
                                 Replace with custom link
                               </Menu.Item>
                             )}
-                            {onRevertRecord && product.isOverridden && (
-                              <Menu.Item
-                                value="revert"
-                                onSelect={() => onRevertRecord(product)}
-                              >
-                                Revert to parsed
-                              </Menu.Item>
-                            )}
-                            {onRemoveRecord && product.isUserAdded && (
+                            {onRemoveRecord && product.isCustom && (
                               <Menu.Item
                                 value="remove"
                                 onSelect={() => onRemoveRecord(product)}
                               >
-                                Remove custom record
+                                {product.replacesRecordId
+                                  ? "Revert to parsed"
+                                  : "Remove custom record"}
                               </Menu.Item>
                             )}
                           </Menu.Content>
@@ -184,7 +175,7 @@ export function ProductStoreRecordsCard({
                   </HStack>
                 </HStack>
 
-                {!product.isOverridden && product.lowestMonthPrice && (
+                {product.lowestMonthPrice && (
                   <Text fontSize="xs" color="fg.muted" mt={1}>
                     Lowest price for the last month: ₴{product.lowestMonthPrice}
                   </Text>
