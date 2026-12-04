@@ -1,5 +1,5 @@
 import { createOverlay, Dialog, Portal, Button, HStack } from "@chakra-ui/react";
-import { ProductStoreRecordsCard } from "@fe/modules/collection/components/ProductStoreRecordsCard";
+import { ProductStoreRecordsCard } from "@fe/modules/collection/components/ProductStoreRecordsCard/ProductStoreRecordsCard";
 import type { ParsedParseResult, ProductRecord } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
 import type { StoreName } from "@fe/types/store.typedefs";
 import { formatStoreName } from "@fe/utils/stringUtils";
