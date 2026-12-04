@@ -1,5 +1,4 @@
 import { Collection } from "@api/modules/product/Collection.js";
-import { StoreRecordOverride } from "@api/modules/product/StoreRecordOverride.js";
 import { UserNotification } from "@api/modules/notification/UserNotification.js";
 import { ChannelToken } from "@api/modules/channel/ChannelToken.js";
 import { Column, CreateDateColumn, UpdateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn } from "typeorm";
@@ -35,9 +34,6 @@ import { Column, CreateDateColumn, UpdateDateColumn, Entity, OneToMany, PrimaryG
 
         @OneToMany(() => Collection, (collection) => collection.user)
         collections: Collection[];
-
-        @OneToMany(() => StoreRecordOverride, (override) => override.user)
-        storeRecordOverrides: StoreRecordOverride[];
 
         @OneToMany(() => UserNotification, (notification) => notification.user)
         notifications: UserNotification[];

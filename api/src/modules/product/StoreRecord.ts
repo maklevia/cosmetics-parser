@@ -10,10 +10,9 @@ import {
   Relation
 } from "typeorm";
 import { Product } from "@api/modules/product/Product.js";
-import { StoreRecordOverride } from "@api/modules/product/StoreRecordOverride.js";
 import { PriceHistory } from "@api/modules/product/PriceHistory.js";
 import { PriceDropQueue } from "@api/modules/notification/PriceDropQueue.js";
-import { StoreName } from "@api/types/Enums.js";
+import { StoreName, StoreRecordOrigin } from "@api/types/Enums.js";
 import { ParsedProduct, VariantOptions } from "@api/types/ProductTypes.js";
 
 @Entity("Store_Records")
@@ -64,6 +63,15 @@ export class StoreRecord {
   @Column({ name: "in_stock", type: "boolean", default: false })
   inStock: boolean;
 
+  @Column({ type: "enum", enum: StoreRecordOrigin, enumName: "store_record_origin_enum", default: StoreRecordOrigin.Parser })
+  origin: StoreRecordOrigin;
+
+  @Column({ name: "origin_id", type: "int", nullable: true })
+  originId: number | null;
+
+  @Column({ name: "replaces_store_record_id", type: "int", nullable: true })
+  replacesStoreRecordId: number | null;
+
   @CreateDateColumn({
     name: "parsed_at",
     type: "timestamptz",
@@ -73,9 +81,6 @@ export class StoreRecord {
 
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz", nullable: true })
   updatedAt: Date | null;
-
-  @OneToMany(() => StoreRecordOverride, (override) => override.storeRecord)
-  overrides: StoreRecordOverride[];
 
   @OneToMany(() => PriceHistory, (history) => history.storeRecord, {
     cascade: true,

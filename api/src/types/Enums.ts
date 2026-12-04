@@ -6,3 +6,8 @@ export enum StoreName {
     Eva = 'eva',
     Notino = 'notino'
 }
+
+export enum StoreRecordOrigin {
+    Parser = 'parser',
+    UserEdit = 'user_edit'
+}
