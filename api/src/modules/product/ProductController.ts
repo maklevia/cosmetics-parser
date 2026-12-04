@@ -2,7 +2,6 @@ import { ProductService } from "@api/modules/product/ProductService.js";
 import { Request, Response } from "express";
 import { getAuthUser } from "@api/middlewares/authMiddleware.js";
 import { ValidationError } from "@api/errors/AppError.js";
-import { StoreName } from "@api/types/Enums.js";
 
 export class ProductController {
   private productService: ProductService;
@@ -145,7 +144,7 @@ export class ProductController {
       res.status(200).json(result);
   };
 
-  removeStoreRecordOverride = async (req: Request, res: Response) => {
+  removeCustomLinkRecord = async (req: Request, res: Response) => {
       const productId: number = parseInt(req.params.productId, 10);
       const recordId: number = parseInt(req.params.recordId, 10);
 
@@ -155,9 +154,9 @@ export class ProductController {
 
       const userId: number = getAuthUser(res).userId;
 
-      await this.productService.removeStoreRecordOverride(userId, productId, recordId);
+      await this.productService.removeCustomLinkRecord(userId, productId, recordId);
 
-      res.status(200).json({ message: "Store record override removed" });
+      res.status(200).json({ message: "Custom store record removed" });
   };
 
   addCustomLinkRecord = async (req: Request, res: Response) => {
@@ -188,18 +187,4 @@ export class ProductController {
       res.status(201).json(result);
   };
 
-  removeCustomLinkRecord = async (req: Request, res: Response) => {
-      const productId: number = parseInt(req.params.productId, 10);
-      const storeName = req.params.storeName as StoreName;
-
-      if (isNaN(productId) || !Object.values(StoreName).includes(storeName)) {
-        throw new ValidationError("Invalid product ID or store name");
-      }
-
-      const userId: number = getAuthUser(res).userId;
-
-      await this.productService.removeCustomLinkRecord(userId, productId, storeName);
-
-      res.status(200).json({ message: "Custom store record removed" });
-  };
 }

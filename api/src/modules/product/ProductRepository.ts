@@ -3,14 +3,12 @@ import { Collection } from "@api/modules/product/Collection.js";
 import { PriceHistory } from "@api/modules/product/PriceHistory.js";
 import { Product } from "@api/modules/product/Product.js";
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
-import { StoreRecordOverride } from "@api/modules/product/StoreRecordOverride.js";
 
-import { StoreName } from "@api/types/Enums.js";
+import { StoreName, StoreRecordOrigin } from "@api/types/Enums.js";
 import { ParsedProduct } from "@api/types/ProductTypes.js";
 import { ParseResult } from "@api/types/ProductTypes.js";
-import { StoreRecordWithLowestPrice, VariantOptions } from "@api/types/ProductTypes.js";
-import { DAY } from "@api/utils/time.js";
-import { In, IsNull, LessThan } from "typeorm";
+import { StoreRecordWithLowestPrice } from "@api/types/ProductTypes.js";
+import { In, IsNull } from "typeorm";
 import { ValidationError } from "@api/errors/AppError.js";
 
 interface CreateStoreRecordOptions {
@@ -28,11 +26,10 @@ export class ProductRepository {
   private collectionRepo = AppDataSource.getRepository(Collection);
   private priceHistoryRepo = AppDataSource.getRepository(PriceHistory);
   private productRepo = AppDataSource.getRepository(Product);
-  private overrideRepo = AppDataSource.getRepository(StoreRecordOverride);
 
   async findStoreRecordByLink(link: string): Promise<StoreRecord | null> {
     const foundStoreRecord = await this.storeRecordRepo.findOne({
-      where: { link: link },
+      where: { link: link, origin: StoreRecordOrigin.Parser },
       relations: { product: true },
     });
     return foundStoreRecord;
@@ -46,6 +43,7 @@ export class ProductRepository {
       where: {
         storeName,
         variantId: In(variantIds),
+        origin: StoreRecordOrigin.Parser,
       },
       relations: { product: true },
     });
@@ -81,146 +79,53 @@ export class ProductRepository {
     });
   }
 
-  async findOverridesForRecords(
-    userId: number,
-    recordIds: number[],
-  ): Promise<StoreRecordOverride[]> {
-    if (recordIds.length === 0) return [];
-
-    return await this.overrideRepo.find({
-      where: { user: { id: userId }, storeRecord: { id: In(recordIds) } },
-      relations: { storeRecord: true },
-    });
-  }
-
-  async saveStoreRecordOverride(
-    userId: number,
-    recordId: number,
-    snapshot: {
-      customUrl: string;
-      productStoreName: string;
-      latestPrice: number | null;
-      inStock: boolean;
-      image: string | null;
-      variantId: string | null;
-      options: VariantOptions | null;
-    },
-  ): Promise<void> {
-    const existing = await this.overrideRepo.findOneBy({
-      user: { id: userId },
-      storeRecord: { id: recordId },
-    });
-
-    const override = existing ?? new StoreRecordOverride();
-    if (!existing) {
-      override.user = { id: userId } as any;
-      override.storeRecord = { id: recordId } as StoreRecord;
-    }
-
-    override.customUrl = snapshot.customUrl;
-    override.productStoreName = snapshot.productStoreName;
-    override.latestPrice = snapshot.latestPrice;
-    override.inStock = snapshot.inStock;
-    override.image = snapshot.image;
-    override.variantId = snapshot.variantId;
-    override.options = snapshot.options;
-    override.parsedAt = new Date();
-
-    await this.overrideRepo.save(override);
-  }
-
-  async deleteStoreRecordOverride(
-    userId: number,
-    recordId: number,
-  ): Promise<void> {
-    await this.overrideRepo.delete({
-      user: { id: userId },
-      storeRecord: { id: recordId },
-    });
-  }
-
-  async getStaleStoreRecordOverrides(): Promise<StoreRecordOverride[]> {
-    return await this.overrideRepo.find({
-      where: { parsedAt: LessThan(new Date(Date.now() - DAY)) },
-      relations: { storeRecord: true },
-    });
-  }
-
   async findStoreRecordByProductAndStore(
     productId: number,
     storeName: StoreName,
   ): Promise<StoreRecord | null> {
     return await this.storeRecordRepo.findOne({
-      where: { product: { id: productId }, storeName },
-    });
-  }
-
-  async findUserAddedRecords(
-    userId: number,
-    productId: number,
-  ): Promise<StoreRecordOverride[]> {
-    return await this.overrideRepo.find({
       where: {
-        user: { id: userId },
         product: { id: productId },
-        storeRecord: IsNull(),
+        storeName,
+        origin: StoreRecordOrigin.Parser,
       },
-      relations: { product: true },
     });
   }
 
-  async saveUserAddedRecords(
+  async saveUserEditedRecord(
     userId: number,
     productId: number,
-    storeName: StoreName,
-    customUrl: string,
-    offers: ParsedProduct[],
+    parsedProduct: ParsedProduct,
+    replacesRecordId: number | null,
   ): Promise<void> {
-    await this.deleteUserAddedRecords(userId, productId, storeName);
+    const product = await this.productRepo.findOneBy({ id: productId });
+    if (!product) return;
 
-    for (const offer of offers) {
-      const row = new StoreRecordOverride();
-      row.user = { id: userId } as any;
-      row.product = { id: productId } as Product;
-      row.storeName = storeName;
-      row.customUrl = customUrl;
-      row.productStoreName = offer.name;
-      row.latestPrice = offer.price ?? null;
-      row.inStock = offer.inStock;
-      row.image = offer.image ?? null;
-      row.variantId = offer.variantId ?? null;
-      row.options = offer.options ?? null;
-      row.parsedAt = new Date();
+    const newStoreRecord = StoreRecord.fromParsedProduct(parsedProduct);
+    const newPriceHistory = PriceHistory.fromParsedProduct(parsedProduct);
+    newStoreRecord.priceHistory = [newPriceHistory];
+    newStoreRecord.product = product;
+    newStoreRecord.origin = StoreRecordOrigin.UserEdit;
+    newStoreRecord.originId = userId;
+    newStoreRecord.replacesStoreRecordId = replacesRecordId;
 
-      await this.overrideRepo.save(row);
-    }
+    await this.storeRecordRepo.save(newStoreRecord);
   }
 
-  async deleteUserAddedRecords(
+  async deleteUserEditedRecords(
     userId: number,
     productId: number,
     storeName: StoreName,
+    replacesRecordId: number | null,
   ): Promise<void> {
-    await this.overrideRepo.delete({
-      user: { id: userId },
+    await this.storeRecordRepo.delete({
+      origin: StoreRecordOrigin.UserEdit,
+      originId: userId,
       product: { id: productId },
-      storeRecord: IsNull(),
       storeName,
-    });
-  }
-
-  async updateStoreRecordOverrideSnapshot(
-    overrideId: number,
-    snapshot: {
-      productStoreName: string;
-      latestPrice: number | null;
-      inStock: boolean;
-      image: string | null;
-    },
-  ): Promise<void> {
-    await this.overrideRepo.update(overrideId, {
-      ...snapshot,
-      parsedAt: new Date(),
+      ...(replacesRecordId === null
+        ? { replacesStoreRecordId: IsNull() }
+        : { replacesStoreRecordId: replacesRecordId }),
     });
   }
 
@@ -282,8 +187,9 @@ export class ProductRepository {
   }
   async getStoreRecordsWithProductId(
     productId: number,
+    userId?: number,
   ): Promise<StoreRecordWithLowestPrice[]> {
-    const { entities, raw } = await this.storeRecordRepo
+    const queryBuilder = this.storeRecordRepo
       .createQueryBuilder("storeRecord")
       .leftJoinAndSelect("storeRecord.product", "product")
       .addSelect(
@@ -296,7 +202,16 @@ export class ProductRepository {
         "lowestMonthPrice",
       )
       .where("storeRecord.product_id = :productId", { productId })
-      .getRawAndEntities();
+      .andWhere(
+        userId
+          ? "(storeRecord.origin = :parserOrigin OR storeRecord.origin_id = :userId)"
+          : "storeRecord.origin = :parserOrigin",
+        userId
+          ? { parserOrigin: StoreRecordOrigin.Parser, userId }
+          : { parserOrigin: StoreRecordOrigin.Parser },
+      );
+
+    const { entities, raw } = await queryBuilder.getRawAndEntities();
 
     const recordsWithPrice = entities as StoreRecordWithLowestPrice[];
 
@@ -304,7 +219,27 @@ export class ProductRepository {
       recordsWithPrice[i].lowestMonthPrice = raw[i].lowestMonthPrice;
     }
 
-    return recordsWithPrice;
+    if (!userId) {
+      return recordsWithPrice;
+    }
+
+    // every user_edit row in this result belongs to the requesting user —
+    // hide the parser rows their edits replace
+    const replacedIds = new Set(
+      recordsWithPrice
+        .filter(
+          (record) =>
+            record.origin === StoreRecordOrigin.UserEdit &&
+            record.replacesStoreRecordId,
+        )
+        .map((record) => record.replacesStoreRecordId!),
+    );
+
+    return recordsWithPrice.filter(
+      (record) =>
+        record.origin === StoreRecordOrigin.UserEdit ||
+        !replacedIds.has(record.id),
+    );
   }
 
   async getUserCollection(
@@ -405,9 +340,13 @@ export class ProductRepository {
     }[] = [];
 
     for (const product of products) {
-      const existingStores = product.storeRecords.map((r) => r.storeName);
+      const existingStores = product.storeRecords
+        .filter((record) => record.origin === StoreRecordOrigin.Parser)
+        .map((record) => record.storeName);
       const primaryRecord = product.storeRecords.find(
-        (record) => record.storeName === product.primaryStoreName,
+        (record) =>
+          record.storeName === product.primaryStoreName &&
+          record.origin === StoreRecordOrigin.Parser,
       );
 
       for (const store of allStores) {

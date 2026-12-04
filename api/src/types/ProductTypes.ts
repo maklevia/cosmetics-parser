@@ -27,8 +27,8 @@ export interface ParsedProduct {
     variantId?: string;
     options?: VariantOptions;
     recordId?: number;
-    isOverridden?: boolean;
-    isUserAdded?: boolean;
+    isCustom?: boolean;
+    replacesRecordId?: number;
 }
 
 export interface ParsedVariant {
@@ -78,5 +78,4 @@ export type CustomLinkResponse =
 
 export type StoreRecordWithLowestPrice = StoreRecord & {
   lowestMonthPrice?: number;
-  overridden?: boolean;
 };

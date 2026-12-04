@@ -11,7 +11,7 @@ import {
 } from "@api/types/ProductTypes.js";
 import { ProductRepository } from "@api/modules/product/ProductRepository.js";
 import { StoreRecord } from "@api/modules/product/StoreRecord.js";
-import { StoreName } from "@api/types/Enums.js";
+import { StoreName, StoreRecordOrigin } from "@api/types/Enums.js";
 import { DAY } from "@api/utils/time.js";
 import {
   BadGatewayError,
@@ -120,8 +120,10 @@ export class ProductService {
       notifyBackInStock: boolean;
     } | null;
   }> {
-    const storeRecords =
-      await productRepository.getStoreRecordsWithProductId(productId);
+    const storeRecords = await productRepository.getStoreRecordsWithProductId(
+      productId,
+      userId,
+    );
 
     if (storeRecords.length === 0) {
       throw new NotFoundError("No store records found for this product");
@@ -138,24 +140,16 @@ export class ProductService {
         }
       : null;
 
-    const effectiveRecords = userId
-      ? await this.applyRecordOverrides(storeRecords, userId)
-      : storeRecords;
-
     const storeProducts: Record<StoreName, ParsedProduct[]> = {
       eva: [],
       notino: [],
       makeup: [],
     };
 
-    for (const product of effectiveRecords) {
+    for (const product of storeRecords) {
       storeProducts[product.storeName].push(
         this.mapToParsedProduct(product),
       );
-    }
-
-    if (userId) {
-      await this.appendUserAddedRecords(storeProducts, userId, productId);
     }
 
     return { storeRecords: storeProducts, notificationSettings };
@@ -208,41 +202,40 @@ export class ProductService {
     }
 
     const parsedProduct = await this.parseCustomLink(customUrl);
+    const offers = this.resolveCustomLinkOffers(parsedProduct, variantId);
 
-    // Second call: the variant was picked in the dialog
-    if (variantId) {
-      const offer = parser.selectOfferFromProduct(
-        storeName,
-        parsedProduct,
-        variantId,
-      );
-
-      if (!offer) {
-        throw new BadGatewayError(
-          "Could not find the selected variant on the page. Please try again.",
-        );
-      }
-
-      await this.saveOverrideSnapshot(userId, recordId, customUrl, offer);
-      return { status: "saved" };
-    }
-
-    // First call: mirror the initial parse flow — a multi-variant page
-    // always goes through the picker instead of silently saving a default
-    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
+    if (!offers) {
       return this.needsVariantResponse(customUrl, storeName, parsedProduct);
     }
 
-    const offer =
-      parsedProduct.variants && parsedProduct.variants.length === 1
-        ? parsedProduct.variants[0].offers[0] ?? null
-        : parsedProduct;
-
-    if (!offer) {
-      throw new BadGatewayError("Could not parse the custom link");
+    if (offers.length === 0) {
+      throw new BadGatewayError(
+        "Could not find the selected variant on the page. Please try again.",
+      );
     }
 
-    await this.saveOverrideSnapshot(userId, recordId, customUrl, offer);
+    // re-editing an edit keeps replacing the same original record
+    const replacesRecordId =
+      record.origin === StoreRecordOrigin.UserEdit
+        ? record.replacesStoreRecordId
+        : record.id;
+
+    await productRepository.deleteUserEditedRecords(
+      userId,
+      productId,
+      storeName,
+      replacesRecordId,
+    );
+
+    for (const offer of offers) {
+      await productRepository.saveUserEditedRecord(
+        userId,
+        productId,
+        offer,
+        replacesRecordId,
+      );
+    }
+
     return { status: "saved" };
   }
 
@@ -273,75 +266,55 @@ export class ProductService {
     }
 
     const parsedProduct = await this.parseCustomLink(customUrl);
+    const offers = this.resolveCustomLinkOffers(parsedProduct, variantId);
 
-    // Second call: the variant was picked in the dialog — save every
-    // offer of the option (e.g. both makeup warehouses)
-    if (variantId) {
-      const offers = parsedProduct.variants?.find(
-        (option) => option.optionId === variantId,
-      )?.offers;
-
-      if (!offers?.length) {
-        throw new BadGatewayError(
-          "Could not find the selected variant on the page. Please try again.",
-        );
-      }
-
-      await productRepository.saveUserAddedRecords(
-        userId,
-        productId,
-        storeName,
-        customUrl,
-        offers,
-      );
-      return { status: "saved" };
-    }
-
-    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
+    if (!offers) {
       return this.needsVariantResponse(customUrl, storeName, parsedProduct);
     }
 
-    const offers =
-      parsedProduct.variants && parsedProduct.variants.length === 1
-        ? parsedProduct.variants[0].offers
-        : [parsedProduct];
+    if (offers.length === 0) {
+      throw new BadGatewayError(
+        "Could not find the selected variant on the page. Please try again.",
+      );
+    }
 
-    await productRepository.saveUserAddedRecords(
+    await productRepository.deleteUserEditedRecords(
       userId,
       productId,
       storeName,
-      customUrl,
-      offers,
+      null,
     );
+
+    for (const offer of offers) {
+      await productRepository.saveUserEditedRecord(
+        userId,
+        productId,
+        offer,
+        null,
+      );
+    }
+
     return { status: "saved" };
   }
 
   async removeCustomLinkRecord(
     userId: number,
     productId: number,
-    storeName: StoreName,
-  ): Promise<void> {
-    const collectionRecord =
-      await productRepository.findCollectionByUserProductId(userId, productId);
-    if (!collectionRecord) {
-      throw new NotFoundError("Product not found in your collection");
-    }
-
-    await productRepository.deleteUserAddedRecords(
-      userId,
-      productId,
-      storeName,
-    );
-  }
-
-  async removeStoreRecordOverride(
-    userId: number,
-    productId: number,
     recordId: number,
   ): Promise<void> {
-    await this.getOwnedStoreRecord(userId, productId, recordId);
+    const record = await this.getOwnedStoreRecord(userId, productId, recordId);
 
-    await productRepository.deleteStoreRecordOverride(userId, recordId);
+    if (record.origin !== StoreRecordOrigin.UserEdit) {
+      throw new NotFoundError("Custom store record not found");
+    }
+
+    // remove the whole custom set for this store (every offer of the option)
+    await productRepository.deleteUserEditedRecords(
+      userId,
+      productId,
+      record.storeName,
+      record.replacesStoreRecordId,
+    );
   }
 
   private async getOwnedStoreRecord(
@@ -363,23 +336,6 @@ export class ProductService {
     }
 
     return record;
-  }
-
-  private async saveOverrideSnapshot(
-    userId: number,
-    recordId: number,
-    customUrl: string,
-    offer: ParsedProduct,
-  ): Promise<void> {
-    await productRepository.saveStoreRecordOverride(userId, recordId, {
-      customUrl,
-      productStoreName: offer.name,
-      latestPrice: offer.price ?? null,
-      inStock: offer.inStock,
-      image: offer.image ?? null,
-      variantId: offer.variantId ?? null,
-      options: offer.options ?? null,
-    });
   }
 
   private async parseCustomLink(
@@ -412,72 +368,25 @@ export class ProductService {
     };
   }
 
-  private async appendUserAddedRecords(
-    storeProducts: Record<StoreName, ParsedProduct[]>,
-    userId: number,
-    productId: number,
-  ): Promise<void> {
-    const userAdded = await productRepository.findUserAddedRecords(
-      userId,
-      productId,
-    );
-
-    for (const row of userAdded) {
-      if (!row.storeName) continue;
-
-      storeProducts[row.storeName].push({
-        name: row.productStoreName ?? "",
-        brand: row.product?.brand ?? "",
-        price: row.latestPrice ?? undefined,
-        inStock: row.inStock,
-        image: row.image ?? undefined,
-        link: row.customUrl ?? "",
-        storeName: row.storeName,
-        variantId: row.variantId ?? undefined,
-        options: row.options ?? undefined,
-        isUserAdded: true,
-      });
-    }
-  }
-
-  private async applyRecordOverrides(
-    records: StoreRecordWithLowestPrice[],
-    userId: number,
-  ): Promise<StoreRecordWithLowestPrice[]> {
-    const overrides = await productRepository.findOverridesForRecords(
-      userId,
-      records.map((record) => record.id),
-    );
-
-    if (overrides.length === 0) {
-      return records;
+  private resolveCustomLinkOffers(
+    parsedProduct: ParsedStoreProduct,
+    variantId?: string,
+  ): ParsedProduct[] | null {
+    if (variantId) {
+      return (
+        parsedProduct.variants?.find(
+          (option) => option.optionId === variantId,
+        )?.offers ?? []
+      );
     }
 
-    const overridesByRecordId = new Map(
-      overrides.flatMap((override) =>
-        override.storeRecord
-          ? [[override.storeRecord.id, override] as const]
-          : [],
-      ),
-    );
+    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
+      return null;
+    }
 
-    return records.flatMap((record) => {
-      const override = overridesByRecordId.get(record.id);
-      if (!override) return [record];
-      if (override.hidden) return [];
-
-      record.productStoreName =
-        override.productStoreName ?? record.productStoreName;
-      record.latestPrice = override.latestPrice;
-      record.inStock = override.inStock;
-      record.image = override.image ?? record.image;
-      record.link = override.customUrl ?? record.link;
-      record.variantId = override.variantId ?? record.variantId;
-      record.options = override.options ?? record.options;
-      record.overridden = true;
-
-      return [record];
-    });
+    return parsedProduct.variants && parsedProduct.variants.length === 1
+      ? parsedProduct.variants[0].offers
+      : [parsedProduct];
   }
 
   private getCacheVariantIds(
@@ -510,23 +419,12 @@ export class ProductService {
     const productId = storeRecord.product.id;
     const primaryStoreName = storeRecord.storeName;
 
-    let existingStoreRecords =
-      await productRepository.getStoreRecordsWithProductId(productId);
+    const existingStoreRecords =
+      await productRepository.getStoreRecordsWithProductId(productId, userId);
 
     await this.ensureUpdatedRecords(existingStoreRecords);
 
-    if (userId) {
-      existingStoreRecords = await this.applyRecordOverrides(
-        existingStoreRecords,
-        userId,
-      );
-    }
-
     const products = this.groupStoreRecordsByStore(existingStoreRecords);
-
-    if (userId) {
-      await this.appendUserAddedRecords(products, userId, productId);
-    }
 
     return {
       status: "parsed",
@@ -672,7 +570,8 @@ export class ProductService {
       variantId: product.variantId ?? undefined,
       options: product.options ?? undefined,
       recordId: product.id,
-      isOverridden: product.overridden ?? false,
+      isCustom: product.origin === StoreRecordOrigin.UserEdit,
+      replacesRecordId: product.replacesStoreRecordId ?? undefined,
     };
   }
 
