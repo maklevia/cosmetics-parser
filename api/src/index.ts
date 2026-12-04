@@ -20,7 +20,7 @@ const port = getEnvOrThrow('API_PORT');
 setupCronJobs();
 
 const corsOptions = {
-  origin: [getEnvOrThrow('FE_ORIGIN')],
+  origin: [getEnvOrThrow('FE_ORIGIN'), process.env.LANDING_ORIGIN ?? 'https://maklevia.github.io'],
   credentials: true,
 };
 
