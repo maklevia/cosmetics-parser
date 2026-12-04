@@ -1,5 +1,5 @@
 import axios from "axios";
-import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
+import { ParsedProduct, ParsedStoreProduct, ParsedVariant, VariantOptions } from "@api/types/ProductTypes.js";
 import type { EvaByLinkResponse, EvaProduct, EvaSearchResponse } from "@api/parsers/types/EvaApi.js";
 import { StoreName } from "@api/types/Enums.js";
 import { productNamesSimilarityScore, simplifyString, tokenSetDistance } from "@api/parsers/utils/stringUtils.js";
@@ -81,10 +81,10 @@ export class EvaParser extends BaseParser {
     };
   }
 
-  private buildVariants(data: EvaProduct): ParsedProductOption[] {
+  private buildVariants(data: EvaProduct): ParsedVariant[] {
     const swatchItems = data.swatches?.items ?? [];
     const configurationInfo = data.swatches?.configuration_info ?? {};
-    const variants: ParsedProductOption[] = [];
+    const variants: ParsedVariant[] = [];
 
     for (const item of swatchItems) {
       for (const option of item.options ?? []) {
@@ -112,7 +112,7 @@ export class EvaParser extends BaseParser {
         };
 
         variants.push({
-          optionId: String(configuration.id),
+          variantId: String(configuration.id),
           label,
           isDefault: Boolean(option.is_selected),
           offers: [offer],

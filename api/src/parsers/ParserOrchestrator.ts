@@ -1,4 +1,4 @@
-import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
+import { ParsedProduct, ParsedStoreProduct, ParsedVariant, VariantOptions } from "@api/types/ProductTypes.js";
 import { MakeupUAParser } from "@api/parsers/stores/MakeupUAParser.js";
 import { EvaParser } from "@api/parsers/stores/EvaParser.js";
 import { NotinoParser } from "@api/parsers/stores/NotinoParser.js";
@@ -154,19 +154,19 @@ export class ParserOrchestrator {
       return preview.variants.length === 1 ? preview.variants[0].offers : [];
     }
 
-    const matchingOptions = preview.variants.filter((option) =>
-      this.optionMatchesSelectedOptions(
-        option,
+    const matchingVariants = preview.variants.filter((variant) =>
+      this.variantMatchesSelectedOptions(
+        variant,
         selectedOptions,
         trackedDimensions,
       ),
     );
 
-    if (matchingOptions.length !== 1) {
+    if (matchingVariants.length !== 1) {
       return [];
     }
 
-    return matchingOptions[0].offers;
+    return matchingVariants[0].offers;
   }
 
   async parseSingleProduct(
@@ -191,6 +191,14 @@ export class ParserOrchestrator {
     return this.parsers[storeName].selectOffer(product, variantId);
   }
 
+  selectVariantOffersFromProduct(
+    storeName: StoreName,
+    product: ParsedStoreProduct,
+    variantId: string,
+  ): ParsedProduct[] | null {
+    return this.parsers[storeName].selectVariantOffers(product, variantId);
+  }
+
   async parseSpecificStoreByProductNameAndBrand(
     storeName: StoreName,
     productName: string,
@@ -210,7 +218,7 @@ export class ParserOrchestrator {
    * a match for it would only reject valid offers.
    */
   private detectTrackedDimensions(
-    variants: ParsedProductOption[],
+    variants: ParsedVariant[],
   ): TrackedDimensions {
     let tracksShade = false;
     let tracksSize = false;
@@ -230,12 +238,12 @@ export class ParserOrchestrator {
     return { tracksShade, tracksSize };
   }
 
-  private optionMatchesSelectedOptions(
-    option: ParsedProductOption,
+  private variantMatchesSelectedOptions(
+    variant: ParsedVariant,
     selectedOptions: VariantOptions,
     trackedDimensions: TrackedDimensions,
   ): boolean {
-    const offer = option.offers[0];
+    const offer = variant.offers[0];
     if (!offer) return false;
 
     return this.productMatchesSelectedOptions(

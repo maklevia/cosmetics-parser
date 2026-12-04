@@ -1,7 +1,7 @@
 import { gotScraping } from "got-scraping";
 import {
   ParsedProduct,
-  ParsedProductOption,
+  ParsedVariant,
   ParsedStoreProduct,
   VariantOptions,
 } from "@api/types/ProductTypes.js";
@@ -158,15 +158,15 @@ export class NotinoParser extends BaseParser {
     return variantOffers;
   }
 
-  private buildVariantOptions(
+  private buildVariants(
     variantOffers: NotinoVariantOffer[],
     currentVariantId: string | null,
     baseName: string,
     brand: string,
     fallbackImage?: string,
-  ): ParsedProductOption[] {
+  ): ParsedVariant[] {
     return variantOffers.map((variantOffer, index) => ({
-      optionId: variantOffer.id,
+      variantId: variantOffer.id,
       label: variantOffer.label,
       isDefault: currentVariantId
         ? currentVariantId === variantOffer.id
@@ -218,7 +218,7 @@ export class NotinoParser extends BaseParser {
       return null;
     }
 
-    const options = this.buildVariantOptions(
+    const variants = this.buildVariants(
       variantOffers,
       variantId,
       baseName,
@@ -226,8 +226,8 @@ export class NotinoParser extends BaseParser {
       fallbackImage,
     );
 
-    if (options.length === 1) {
-      const offer = options[0].offers[0];
+    if (variants.length === 1) {
+      const offer = variants[0].offers[0];
       return { ...offer, baseName };
     }
 
@@ -250,7 +250,7 @@ export class NotinoParser extends BaseParser {
       options: currentVariantOffer
         ? this.inferVariantOptions(currentVariantOffer.label)
         : undefined,
-      variants: options,
+      variants,
     };
   }
 

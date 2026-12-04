@@ -60,7 +60,7 @@ export class ProductService {
           brand: product.brand,
           image: product.image,
         },
-        options: product.variants,
+        variants: product.variants,
       };
     }
 
@@ -188,15 +188,9 @@ export class ProductService {
     product: ParsedStoreProduct,
     variantId: string,
   ): Promise<ParseResponse> {
-    const option = product.variants?.find(
-      (option) => option.optionId === variantId,
-    );
-
-    let primaryOffers = option
-      ? option.offers
-      : product.variantId === variantId
-        ? [product]
-        : null;
+    let primaryOffers =
+      parser.selectVariantOffersFromProduct(storeName, product, variantId) ??
+      (product.variantId === variantId ? [product] : null);
 
     if (!primaryOffers) {
       throw new ValidationError("Selected variant was not found");

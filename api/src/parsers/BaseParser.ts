@@ -1,4 +1,4 @@
-import { ParsedProduct, ParsedProductOption, ParsedStoreProduct } from "@api/types/ProductTypes.js";
+import { ParsedProduct, ParsedStoreProduct, ParsedVariant } from "@api/types/ProductTypes.js";
 import { StoreName } from "@api/types/Enums.js";
 import { checkProductNamesSimilarity } from "@api/parsers/utils/stringUtils.js";
 import { BadGatewayError } from "@api/errors/AppError.js";
@@ -43,6 +43,12 @@ export abstract class BaseParser {
     }
   }
 
+  /**
+   * Finds one concrete warehouse offer by its store-side variant id.
+   * Used to reparse saved records: Makeup EU records keep the `_3`
+   * warehouse suffix, which no variant row carries, so this lookup
+   * must search offers, not variants.
+   */
   selectOffer(
     product: ParsedStoreProduct,
     variantId: string,
@@ -51,8 +57,8 @@ export abstract class BaseParser {
       return product;
     }
 
-    for (const option of product.variants ?? []) {
-      const offer = option.offers.find((offer) => offer.variantId === variantId);
+    for (const variant of product.variants ?? []) {
+      const offer = variant.offers.find((offer) => offer.variantId === variantId);
       if (offer) {
         return offer;
       }
@@ -61,11 +67,18 @@ export abstract class BaseParser {
     return null;
   }
 
-  selectOption(
+  /**
+   * Finds all offers of a picker variant (shade/size) by its variant id.
+   * For Makeup this returns both warehouse offers (UA and EU) of the variant.
+   */
+  selectVariantOffers(
     product: ParsedStoreProduct,
-    optionId: string,
-  ): ParsedProductOption | null {
-    return product.variants?.find((option) => option.optionId === optionId) ?? null;
+    variantId: string,
+  ): ParsedProduct[] | null {
+    const variant = product.variants?.find(
+      (variant) => variant.variantId === variantId,
+    );
+    return variant ? variant.offers : null;
   }
 
   protected extractIdFromUrl(link: string, pattern: RegExp): string | null {

@@ -29,19 +29,19 @@ export const variantPickerDialog = createOverlay((props: Props) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const { isLoading: isParsing, parse, errorMessage, setErrorMessage } = useParserByLink();
 
-  const [selectedOptionId, setSelectedOptionId] = useState(() => {
-    const defaultOption =
-      needsVariant.options.find((option) => option.isDefault) ??
-      needsVariant.options[0];
+  const [selectedVariantId, setSelectedVariantId] = useState(() => {
+    const defaultVariant =
+      needsVariant.variants.find((variant) => variant.isDefault) ??
+      needsVariant.variants[0];
 
-    return defaultOption?.optionId ?? "";
+    return defaultVariant?.variantId ?? "";
   });
 
   const handleConfirm = async () => {
-    if (!selectedOptionId) return;
+    if (!selectedVariantId) return;
 
     try {
-      const response = await parse(productLink, selectedOptionId);
+      const response = await parse(productLink, selectedVariantId);
 
       if (response?.status === "parsed") {
         variantPickerDialog.close("a");
@@ -114,16 +114,16 @@ export const variantPickerDialog = createOverlay((props: Props) => {
 
                 <Box maxH="300px" overflowY="auto" pr={2}>
                   <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
-                    {needsVariant.options.map((option) => {
-                      const isSelected = option.optionId === selectedOptionId;
+                    {needsVariant.variants.map((variant) => {
+                      const isSelected = variant.variantId === selectedVariantId;
 
                       return (
                         <Box
-                          key={option.optionId}
+                          key={variant.variantId}
                           p={3}
                           borderRadius="xl"
                           cursor="pointer"
-                          onClick={() => setSelectedOptionId(option.optionId)}
+                          onClick={() => setSelectedVariantId(variant.variantId)}
                           bg={
                             isSelected
                               ? "brand.solid"
@@ -147,11 +147,11 @@ export const variantPickerDialog = createOverlay((props: Props) => {
                           }}
                         >
                           <Text fontWeight="semibold" fontSize="sm">
-                            {option.label}
+                            {variant.label}
                           </Text>
 
                           <VStack gap={1} alignItems="flex-start" mt={2}>
-                            {option.offers.map((offer) => (
+                            {variant.offers.map((offer) => (
                               <HStack
                                 key={offer.variantId ?? offer.link}
                                 gap={2}
@@ -200,7 +200,7 @@ export const variantPickerDialog = createOverlay((props: Props) => {
                 _hover={{ bg: "brand.hover" }}
                 onClick={handleConfirm}
                 loading={isParsing}
-                disabled={!selectedOptionId}
+                disabled={!selectedVariantId}
               >
                 Search Other Stores
               </Button>

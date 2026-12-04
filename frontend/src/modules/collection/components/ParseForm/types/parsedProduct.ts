@@ -25,8 +25,8 @@ export interface ParsedProducts {
   notino: ProductRecord[];
 }
 
-export interface ParsedProductOption {
-  optionId: string;
+export interface ParsedVariant {
+  variantId: string;
   label: string;
   isDefault: boolean;
   offers: ProductRecord[];
@@ -39,7 +39,7 @@ export interface NeedsVariantParseResult {
     brand: string;
     image?: string;
   };
-  options: ParsedProductOption[];
+  variants: ParsedVariant[];
 }
 
 export interface ParsedParseResult {

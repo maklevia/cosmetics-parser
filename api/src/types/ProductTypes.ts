@@ -28,8 +28,8 @@ export interface ParsedProduct {
     options?: VariantOptions;
 }
 
-export interface ParsedProductOption {
-    optionId: string;
+export interface ParsedVariant {
+    variantId: string;
     label: string;
     isDefault: boolean;
     offers: ParsedProduct[];
@@ -37,7 +37,7 @@ export interface ParsedProductOption {
 
 export interface ParsedStoreProduct extends ParsedProduct {
     baseName?: string;
-    variants?: ParsedProductOption[];
+    variants?: ParsedVariant[];
 }
 
 export interface ParseResult {
@@ -52,7 +52,7 @@ export interface NeedsVariantParseResult {
     brand: string;
     image?: string;
   };
-  options: ParsedProductOption[];
+  variants: ParsedVariant[];
 }
 
 export type ParseResponse =

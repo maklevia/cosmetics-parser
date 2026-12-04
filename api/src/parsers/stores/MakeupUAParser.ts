@@ -1,6 +1,6 @@
 import axios from "axios";
 import { BaseParser } from "@api/parsers/BaseParser.js";
-import { ParsedProduct, ParsedProductOption, ParsedStoreProduct, VariantOptions } from "@api/types/ProductTypes.js";
+import { ParsedProduct, ParsedStoreProduct, ParsedVariant, VariantOptions } from "@api/types/ProductTypes.js";
 import { StoreName } from "@api/types/Enums.js";
 import { productNamesSimilarityScore, simplifyString, tokenSetDistance, wordCount } from "@api/parsers/utils/stringUtils.js";
 import { MakeupByLinkResponse, MakeupProduct, MakeupSearchResponse, MakeupVariant } from "@api/parsers/types/MakeupApi.js";
@@ -45,29 +45,33 @@ export class MakeupUAParser extends BaseParser {
         return { warehouse, shade: title };
     }
 
-    private buildVariantOptions(data: MakeupProduct): ParsedProductOption[] {
+    private buildVariants(data: MakeupProduct): ParsedVariant[] {
         const allVariants = [
             ...(data.variants ?? []),
             ...(data.notAvailableVariants ?? []),
         ];
 
+        // The same shade/size is sold from two warehouses: UA (id as-is) and
+        // EU (id with the `_3` suffix). Group both under one variant keyed by
+        // the UA id, so the picker shows one entry and offers carry the
+        // warehouse-specific ids.
         const groupedVariants = new Map<string, MakeupVariant[]>();
 
         for (const variant of allVariants) {
-            const optionId = String(variant.id).replace(/_3$/, '');
-            const variants = groupedVariants.get(optionId) ?? [];
-            variants.push(variant);
-            groupedVariants.set(optionId, variants);
+            const variantId = String(variant.id).replace(/_3$/, '');
+            const warehouseVariants = groupedVariants.get(variantId) ?? [];
+            warehouseVariants.push(variant);
+            groupedVariants.set(variantId, warehouseVariants);
         }
 
-        const defaultOptionId = data.defaultVariant
+        const defaultVariantId = data.defaultVariant
             ? String(data.defaultVariant.id).replace(/_3$/, '')
             : undefined;
 
-        const options: ParsedProductOption[] = [];
+        const variants: ParsedVariant[] = [];
 
-        for (const [optionId, variants] of groupedVariants.entries()) {
-            const sortedVariants = [...variants].sort((left, right) => {
+        for (const [variantId, warehouseVariants] of groupedVariants.entries()) {
+            const sortedVariants = [...warehouseVariants].sort((left, right) => {
                 const leftIsEu = left.region === 'eu' || String(left.id).endsWith('_3');
                 const rightIsEu = right.region === 'eu' || String(right.id).endsWith('_3');
 
@@ -93,22 +97,22 @@ export class MakeupUAParser extends BaseParser {
                 options: this.inferVariantOptions(variant),
             }));
 
-            options.push({
-                optionId,
-                label: sortedVariants[0]?.title ?? optionId,
-                isDefault: defaultOptionId
-                    ? defaultOptionId === optionId
-                    : options.length === 0,
+            variants.push({
+                variantId,
+                label: sortedVariants[0]?.title ?? variantId,
+                isDefault: defaultVariantId
+                    ? defaultVariantId === variantId
+                    : variants.length === 0,
                 offers,
             });
         }
 
-        return options;
+        return variants;
     }
 
     private mapProduct(data: MakeupByLinkResponse, link: string): ParsedStoreProduct {
         const baseName = this.titleOrSubtitle(data.title, data.subTitle, data.brand.title);
-        const variants = this.buildVariantOptions(data);
+        const variants = this.buildVariants(data);
 
         return {
             name: baseName,
