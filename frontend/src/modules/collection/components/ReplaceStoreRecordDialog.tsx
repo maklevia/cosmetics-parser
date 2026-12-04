@@ -80,7 +80,7 @@ export const replaceStoreRecordDialog = createOverlay((props: Props) => {
           needsVariant: {
             primaryStore: response.primaryStore,
             product: response.product,
-            options: response.options,
+            variants: response.variants,
           },
           productLink: customUrl.trim(),
           refreshProducts: () => {},

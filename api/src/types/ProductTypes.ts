@@ -72,7 +72,7 @@ export type CustomLinkResponse =
         brand: string;
         image?: string;
       };
-      options: ParsedProductOption[];
+      variants: ParsedVariant[];
     }
   | { status: "saved" };
 

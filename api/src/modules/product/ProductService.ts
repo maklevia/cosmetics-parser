@@ -364,7 +364,7 @@ export class ProductService {
         brand: parsedProduct.brand,
         image: parsedProduct.image,
       },
-      options: parsedProduct.variants!,
+      variants: parsedProduct.variants!,
     };
   }
 
@@ -375,7 +375,7 @@ export class ProductService {
     if (variantId) {
       return (
         parsedProduct.variants?.find(
-          (option) => option.optionId === variantId,
+          (variant) => variant.variantId === variantId,
         )?.offers ?? []
       );
     }
