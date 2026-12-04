@@ -313,51 +313,36 @@ export class NotinoParser extends BaseParser {
       searchBody,
       (p) => p?.description === "підсумок пошуку",
     );
-    const searchEntities = Array.isArray(searchResult?.mainEntity)
+    const searchEntities: any[] = Array.isArray(searchResult?.mainEntity)
       ? searchResult.mainEntity
       : [];
 
-    let bestProductUrl: string | null = null;
-    let bestScore = 0;
-    let bestDistance = Number.POSITIVE_INFINITY;
-
-    for (const entity of searchEntities) {
+    const candidates = searchEntities.filter((entity) => {
       const entityName = entity?.name;
       const entityUrl = entity?.offers?.url;
 
-      if (!entityName || !entityUrl) {
-        continue;
-      }
-
-      if (!simplifyString(entityName).includes(simplifyString(searchProductBrand))) {
-        continue;
-      }
-
-      const score = productNamesSimilarityScore(
-        searchProductName,
-        entityName,
-        searchProductBrand,
-        searchProductBrand,
+      return Boolean(
+        entityName &&
+          entityUrl &&
+          simplifyString(entityName).includes(simplifyString(searchProductBrand)),
       );
+    });
 
-      // Ties are common because a query that is a subset of a candidate name
-      // still scores 100. Among equal scores prefer the candidate with the
-      // smallest symmetric token difference, so an exact product line beats a
-      // more specific one ("Eternity For Women" over "... Moment") regardless
-      // of search-result order.
-      const distance = tokenSetDistance(searchProductName, entityName);
+    const bestEntity = this.pickBestMatch(candidates, (entity) => ({
+      score: productNamesSimilarityScore(
+        searchProductName,
+        entity.name,
+        searchProductBrand,
+        searchProductBrand,
+      ),
+      distance: tokenSetDistance(searchProductName, entity.name),
+    }));
 
-      if (score > bestScore || (score === bestScore && distance < bestDistance)) {
-        bestScore = score;
-        bestDistance = distance;
-        bestProductUrl = entityUrl;
-      }
-    }
-
-    if (!bestProductUrl || bestScore <= 90) {
+    if (!bestEntity) {
       return null;
     }
 
+    const bestProductUrl = bestEntity.offers.url;
     const product = await this.fetchByLink(bestProductUrl);
     if (!product) return null;
 

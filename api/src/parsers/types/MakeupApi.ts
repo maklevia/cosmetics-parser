@@ -7,7 +7,6 @@ export interface MakeupVariant {
     old?: number;
   } | null;
   inStock: boolean;
-  availabilityText?: string;
   region?: string;
   media?: {
     sizes?: {

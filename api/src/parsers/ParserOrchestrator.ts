@@ -11,9 +11,9 @@ import {
   variantValuesMatch,
 } from "@api/parsers/utils/stringUtils.js";
 
-interface TrackedDimensions {
-  tracksShade: boolean;
-  tracksSize: boolean;
+interface TrackedAttributes {
+  hasShade: boolean;
+  hasSize: boolean;
 }
 
 export class ParserOrchestrator {
@@ -134,17 +134,17 @@ export class ParserOrchestrator {
       return [];
     }
 
-    const trackedDimensions = this.detectTrackedDimensions(
+    const trackedAttributes = this.detectTrackedAttributes(
       preview.variants ?? [],
     );
 
     if (!preview.variants?.length) {
-      // A simple product has no variant grid, so both dimensions stay strict
-      // (the product name is the only evidence about the variant).
+      // A simple product has no variant grid, so both attributes stay
+      // strict (the product name is the only evidence about the variant).
       const simpleProductMatches = this.productMatchesSelectedOptions(
         preview,
         selectedOptions,
-        { tracksShade: true, tracksSize: true },
+        { hasShade: true, hasSize: true },
       );
 
       return simpleProductMatches ? [preview] : [];
@@ -158,7 +158,7 @@ export class ParserOrchestrator {
       this.variantMatchesSelectedOptions(
         variant,
         selectedOptions,
-        trackedDimensions,
+        trackedAttributes,
       ),
     );
 
@@ -212,36 +212,36 @@ export class ParserOrchestrator {
   }
 
   /**
-   * Detects which variant dimensions a secondary-store preview actually
-   * tracks. If no option in the preview carries a structured shade (or size),
-   * the store does not distinguish variants by that dimension, and requiring
-   * a match for it would only reject valid offers.
+   * Detects which variant attributes a secondary-store preview actually
+   * tracks. If no variant in the preview carries a structured shade (or
+   * size), the store does not distinguish variants by that attribute, and
+   * requiring a match for it would only reject valid offers.
    */
-  private detectTrackedDimensions(
+  private detectTrackedAttributes(
     variants: ParsedVariant[],
-  ): TrackedDimensions {
-    let tracksShade = false;
-    let tracksSize = false;
+  ): TrackedAttributes {
+    let hasShade = false;
+    let hasSize = false;
 
-    for (const option of variants) {
-      for (const offer of option.offers) {
+    for (const variant of variants) {
+      for (const offer of variant.offers) {
         if (offer.options?.shade) {
-          tracksShade = true;
+          hasShade = true;
         }
 
         if (offer.options?.size) {
-          tracksSize = true;
+          hasSize = true;
         }
       }
     }
 
-    return { tracksShade, tracksSize };
+    return { hasShade, hasSize };
   }
 
   private variantMatchesSelectedOptions(
     variant: ParsedVariant,
     selectedOptions: VariantOptions,
-    trackedDimensions: TrackedDimensions,
+    trackedAttributes: TrackedAttributes,
   ): boolean {
     const offer = variant.offers[0];
     if (!offer) return false;
@@ -249,17 +249,17 @@ export class ParserOrchestrator {
     return this.productMatchesSelectedOptions(
       offer,
       selectedOptions,
-      trackedDimensions,
+      trackedAttributes,
     );
   }
 
   private productMatchesSelectedOptions(
     product: ParsedProduct,
     selectedOptions: VariantOptions,
-    trackedDimensions: TrackedDimensions,
+    trackedAttributes: TrackedAttributes,
   ): boolean {
     if (
-      trackedDimensions.tracksShade &&
+      trackedAttributes.hasShade &&
       !this.variantValueMatches(
         selectedOptions.shade,
         product.options?.shade,
@@ -270,7 +270,7 @@ export class ParserOrchestrator {
     }
 
     if (
-      trackedDimensions.tracksSize &&
+      trackedAttributes.hasSize &&
       !this.variantValueMatches(
         selectedOptions.size,
         product.options?.size,

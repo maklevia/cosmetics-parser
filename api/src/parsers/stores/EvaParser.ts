@@ -43,11 +43,22 @@ export class EvaParser extends BaseParser {
     return normalizedName;
   }
 
+  /**
+   * Extracts structured options from the name of a simple Eva product (no
+   * swatch grid). Eva names look like "Туалетна вода Calvin Klein Eternity,
+   * 100 мл": the last comma-separated segment is the size.
+   */
   private extractVariantOptionsFromName(name: string): VariantOptions | undefined {
     const parts = name.split(",").map((part) => part.trim());
     const lastPart = parts[parts.length - 1];
 
-    if (lastPart && /\d/.test(lastPart)) {
+    // Classify the last segment as a size only when it carries a unit, so
+    // digit-only shade names ("012 Mauve") are not mistaken for sizes.
+    if (
+      lastPart &&
+      /\d/.test(lastPart) &&
+      /(мл|мл\.|г|гр|g|ml)/i.test(lastPart)
+    ) {
       return { size: lastPart };
     }
 
@@ -147,33 +158,20 @@ export class EvaParser extends BaseParser {
     });
     const hits = response.data?.data?.hits ?? [];
 
-    let bestProduct: EvaProduct | null = null;
-    let bestScore = 0;
-    let bestDistance = Number.POSITIVE_INFINITY;
-
-    for (const data of hits) {
+    const bestProduct = this.pickBestMatch(hits, (data) => {
       const resultBaseName = this.normalizeProductName(data.name, data.brand);
-      const score = productNamesSimilarityScore(
-        searchProductName,
-        resultBaseName,
-        searchProductBrand,
-        data.brand,
-      );
+      return {
+        score: productNamesSimilarityScore(
+          searchProductName,
+          resultBaseName,
+          searchProductBrand,
+          data.brand,
+        ),
+        distance: tokenSetDistance(searchProductName, resultBaseName),
+      };
+    });
 
-      // Ties are common because a query that is a subset of a candidate name
-      // still scores 100. Among equal scores prefer the candidate with the
-      // smallest symmetric token difference, so an exact product line beats a
-      // more specific one regardless of search-result order.
-      const distance = tokenSetDistance(searchProductName, resultBaseName);
-
-      if (score > bestScore || (score === bestScore && distance < bestDistance)) {
-        bestScore = score;
-        bestDistance = distance;
-        bestProduct = data;
-      }
-    }
-
-    if (!bestProduct || bestScore <= 90) {
+    if (!bestProduct) {
       return null;
     }
 

@@ -81,6 +81,40 @@ export abstract class BaseParser {
     return variant ? variant.offers : null;
   }
 
+  /**
+   * Picks the best candidate from a store search by name similarity.
+   * Candidates below the acceptance score are rejected.
+   *
+   * Ties are common because a query that is a subset of a candidate name
+   * still scores 100. Among equal scores the candidate with the smallest
+   * symmetric token difference wins, so an exact product line beats a more
+   * specific one regardless of search-result order.
+   */
+  protected pickBestMatch<T>(
+    items: T[],
+    evaluate: (item: T) => { score: number; distance: number },
+  ): T | null {
+    let bestItem: T | null = null;
+    let bestScore = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+
+    for (const item of items) {
+      const { score, distance } = evaluate(item);
+
+      if (score > bestScore || (score === bestScore && distance < bestDistance)) {
+        bestItem = item;
+        bestScore = score;
+        bestDistance = distance;
+      }
+    }
+
+    if (bestItem === null || bestScore <= 90) {
+      return null;
+    }
+
+    return bestItem;
+  }
+
   protected extractIdFromUrl(link: string, pattern: RegExp): string | null {
     const match = link.match(pattern);
     return match?.[1] ?? null;

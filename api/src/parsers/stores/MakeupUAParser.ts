@@ -71,6 +71,8 @@ export class MakeupUAParser extends BaseParser {
         const variants: ParsedVariant[] = [];
 
         for (const [variantId, warehouseVariants] of groupedVariants.entries()) {
+            // List the domestic (UA) offer before the EU one so the picker
+            // and the records card keep a stable, predictable order.
             const sortedVariants = [...warehouseVariants].sort((left, right) => {
                 const leftIsEu = left.region === 'eu' || String(left.id).endsWith('_3');
                 const rightIsEu = right.region === 'eu' || String(right.id).endsWith('_3');
@@ -156,40 +158,29 @@ export class MakeupUAParser extends BaseParser {
         const responseData = response.data.products;
         if (!responseData) return null;
 
-        let bestProductId: number | null = null;
-        let bestScore = 0;
-        let bestDistance = Number.POSITIVE_INFINITY;
+        const candidates = responseData.filter(
+            (product) =>
+                product.type === 'product' &&
+                !/набір|gift set|trio|duo/i.test(product.subTitle ?? ''),
+        );
 
-        for (const product of responseData) {
-            if (product.type !== 'product') continue;
-            if (/набір|gift set|trio|duo/i.test(product.subTitle ?? '')) continue;
-
+        const bestProduct = this.pickBestMatch(candidates, (product) => {
             const productName = this.titleOrSubtitle(product.title, product.subTitle, product.brand.title);
-            const score = productNamesSimilarityScore(
-                searchProductName,
-                productName,
-                searchProductBrand,
-                product.brand.title,
-            );
+            return {
+                score: productNamesSimilarityScore(
+                    searchProductName,
+                    productName,
+                    searchProductBrand,
+                    product.brand.title,
+                ),
+                distance: tokenSetDistance(searchProductName, productName),
+            };
+        });
 
-            // Ties are common because a query that is a subset of a candidate
-            // name still scores 100. Among equal scores prefer the candidate
-            // with the smallest symmetric token difference, so an exact
-            // product line beats a more specific one regardless of
-            // search-result order.
-            const distance = tokenSetDistance(searchProductName, productName);
-
-            if (score > bestScore || (score === bestScore && distance < bestDistance)) {
-                bestScore = score;
-                bestDistance = distance;
-                bestProductId = product.id;
-            }
-        }
-
-        if (bestProductId === null || bestScore <= 90) {
+        if (!bestProduct) {
             return null;
         }
 
-        return await this.fetchByLink(`${this.makeupUrl}${bestProductId}/`);
+        return await this.fetchByLink(`${this.makeupUrl}${bestProduct.id}/`);
     }
 }
