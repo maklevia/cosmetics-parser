@@ -35,10 +35,6 @@ export class ProductRepository {
     return foundStoreRecord;
   }
 
-  /**
-   * Finds a store record by any of its variant ids. The caller is
-   * responsible for passing a non-empty list.
-   */
   async findStoreRecordByVariantIds(
     storeName: StoreName,
     variantIds: string[],

@@ -71,8 +71,8 @@ export class MakeupUAParser extends BaseParser {
         const variants: ParsedVariant[] = [];
 
         for (const [variantId, warehouseVariants] of groupedVariants.entries()) {
-            // List the domestic (UA) offer before the EU one so the picker
-            // and the records card keep a stable, predictable order.
+            // UA offer first, EU second — display order for the picker and
+            // the records card.
             const sortedVariants = [...warehouseVariants].sort((left, right) => {
                 const leftIsEu = left.region === 'eu' || String(left.id).endsWith('_3');
                 const rightIsEu = right.region === 'eu' || String(right.id).endsWith('_3');

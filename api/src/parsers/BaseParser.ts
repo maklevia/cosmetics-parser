@@ -44,10 +44,8 @@ export abstract class BaseParser {
   }
 
   /**
-   * Finds one concrete warehouse offer by its store-side variant id.
-   * Used to reparse saved records: Makeup EU records keep the `_3`
-   * warehouse suffix, which no variant row carries, so this lookup
-   * must search offers, not variants.
+   * Makeup EU offers keep the `_3` warehouse suffix, which no variant id
+   * carries, so saved records are re-found by searching offers.
    */
   selectOffer(
     product: ParsedStoreProduct,
@@ -67,10 +65,6 @@ export abstract class BaseParser {
     return null;
   }
 
-  /**
-   * Finds all offers of a picker variant (shade/size) by its variant id.
-   * For Makeup this returns both warehouse offers (UA and EU) of the variant.
-   */
   selectVariantOffers(
     product: ParsedStoreProduct,
     variantId: string,
@@ -82,13 +76,10 @@ export abstract class BaseParser {
   }
 
   /**
-   * Picks the best candidate from a store search by name similarity.
-   * Candidates below the acceptance score are rejected.
-   *
    * Ties are common because a query that is a subset of a candidate name
    * still scores 100. Among equal scores the candidate with the smallest
-   * symmetric token difference wins, so an exact product line beats a more
-   * specific one regardless of search-result order.
+   * symmetric token difference wins, so an exact product line beats a
+   * more specific one regardless of search-result order.
    */
   protected pickBestMatch<T>(
     items: T[],

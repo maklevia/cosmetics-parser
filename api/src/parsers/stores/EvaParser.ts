@@ -44,16 +44,15 @@ export class EvaParser extends BaseParser {
   }
 
   /**
-   * Extracts structured options from the name of a simple Eva product (no
-   * swatch grid). Eva names look like "Туалетна вода Calvin Klein Eternity,
-   * 100 мл": the last comma-separated segment is the size.
+   * Extracts the size from the name of a simple Eva product (no swatch
+   * grid): Eva names look like "Туалетна вода Calvin Klein Eternity,
+   * 100 мл". The segment counts as a size only when it carries a unit,
+   * so digit-only shade names ("012 Mauve") are not mistaken for sizes.
    */
   private extractVariantOptionsFromName(name: string): VariantOptions | undefined {
     const parts = name.split(",").map((part) => part.trim());
     const lastPart = parts[parts.length - 1];
 
-    // Classify the last segment as a size only when it carries a unit, so
-    // digit-only shade names ("012 Mauve") are not mistaken for sizes.
     if (
       lastPart &&
       /\d/.test(lastPart) &&
