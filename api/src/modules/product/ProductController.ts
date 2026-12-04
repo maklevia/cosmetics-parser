@@ -99,7 +99,8 @@ export class ProductController {
         throw new ValidationError("Variant ID must be a string");
       }
 
-      const result = await this.productService.parse(productLink, variantId);
+      const userId: number = getAuthUser(res).userId;
+      const result = await this.productService.parse(productLink, variantId, userId);
 
       return res.status(200).json(result);
   };
@@ -112,4 +113,78 @@ export class ProductController {
 
       res.status(201).json({ message: "Product created successfully" });
   };
+
+  replaceStoreRecord = async (req: Request, res: Response) => {
+      const productId: number = parseInt(req.params.productId, 10);
+      const recordId: number = parseInt(req.params.recordId, 10);
+
+      if (isNaN(productId) || isNaN(recordId)) {
+        throw new ValidationError("Invalid product or record ID");
+      }
+
+      const userId: number = getAuthUser(res).userId;
+      const { customUrl, variantId } = req.body;
+
+      if (!customUrl || typeof customUrl !== 'string') {
+        throw new ValidationError("Custom URL is required");
+      }
+
+      if (variantId !== undefined && typeof variantId !== 'string') {
+        throw new ValidationError("Variant ID must be a string");
+      }
+
+      const result = await this.productService.replaceStoreRecord(
+        userId,
+        productId,
+        recordId,
+        customUrl,
+        variantId,
+      );
+
+      res.status(200).json(result);
+  };
+
+  removeCustomLinkRecord = async (req: Request, res: Response) => {
+      const productId: number = parseInt(req.params.productId, 10);
+      const recordId: number = parseInt(req.params.recordId, 10);
+
+      if (isNaN(productId) || isNaN(recordId)) {
+        throw new ValidationError("Invalid product or record ID");
+      }
+
+      const userId: number = getAuthUser(res).userId;
+
+      await this.productService.removeCustomLinkRecord(userId, productId, recordId);
+
+      res.status(200).json({ message: "Custom store record removed" });
+  };
+
+  addCustomLinkRecord = async (req: Request, res: Response) => {
+      const productId: number = parseInt(req.params.productId, 10);
+
+      if (isNaN(productId)) {
+        throw new ValidationError("Invalid product ID");
+      }
+
+      const userId: number = getAuthUser(res).userId;
+      const { customUrl, variantId } = req.body;
+
+      if (!customUrl || typeof customUrl !== 'string') {
+        throw new ValidationError("Custom URL is required");
+      }
+
+      if (variantId !== undefined && typeof variantId !== 'string') {
+        throw new ValidationError("Variant ID must be a string");
+      }
+
+      const result = await this.productService.addCustomLinkRecord(
+        userId,
+        productId,
+        customUrl,
+        variantId,
+      );
+
+      res.status(201).json(result);
+  };
+
 }

@@ -1,6 +1,7 @@
 import { ParserOrchestrator } from "@api/parsers/ParserOrchestrator.js";
 import {
   CollectionProductResponse,
+  CustomLinkResponse,
   ParsedProduct,
   ParseResponse,
   ParseResult,
@@ -9,7 +10,8 @@ import {
   VariantOptions,
 } from "@api/types/ProductTypes.js";
 import { ProductRepository } from "@api/modules/product/ProductRepository.js";
-import { StoreName } from "@api/types/Enums.js";
+import { StoreRecord } from "@api/modules/product/StoreRecord.js";
+import { StoreName, StoreRecordOrigin } from "@api/types/Enums.js";
 import { DAY } from "@api/utils/time.js";
 import {
   BadGatewayError,
@@ -25,6 +27,7 @@ export class ProductService {
   async parse(
     productLink: string,
     variantId?: string,
+    userId?: number,
   ): Promise<ParseResponse> {
     const storeName = parser.getStoreNameFromLink(productLink);
 
@@ -41,7 +44,7 @@ export class ProductService {
       );
 
       if (storeRecord) {
-        return this.getExistingProductResponse(storeRecord);
+        return this.getExistingProductResponse(storeRecord, userId);
       }
     }
 
@@ -117,8 +120,10 @@ export class ProductService {
       notifyBackInStock: boolean;
     } | null;
   }> {
-    const storeRecords =
-      await productRepository.getStoreRecordsWithProductId(productId);
+    const storeRecords = await productRepository.getStoreRecordsWithProductId(
+      productId,
+      userId,
+    );
 
     if (storeRecords.length === 0) {
       throw new NotFoundError("No store records found for this product");
@@ -176,6 +181,214 @@ export class ProductService {
     await productRepository.deleteCollectionRecord(userId, productId);
   }
 
+  async replaceStoreRecord(
+    userId: number,
+    productId: number,
+    recordId: number,
+    customUrl: string,
+    variantId?: string,
+  ): Promise<CustomLinkResponse> {
+    const record = await this.getOwnedStoreRecord(
+      userId,
+      productId,
+      recordId,
+    );
+
+    const storeName = parser.getStoreNameFromLink(customUrl);
+    if (storeName !== record.storeName) {
+      throw new ValidationError(
+        "Custom link must point to the same store as the record being replaced",
+      );
+    }
+
+    const parsedProduct = await this.parseCustomLink(customUrl);
+    const offers = this.resolveCustomLinkOffers(parsedProduct, variantId);
+
+    if (!offers) {
+      return this.needsVariantResponse(customUrl, storeName, parsedProduct);
+    }
+
+    if (offers.length === 0) {
+      throw new BadGatewayError(
+        "Could not find the selected variant on the page. Please try again.",
+      );
+    }
+
+    // re-editing an edit keeps replacing the same original record
+    const replacesRecordId =
+      record.origin === StoreRecordOrigin.UserEdit
+        ? record.replacesStoreRecordId
+        : record.id;
+
+    await productRepository.deleteUserEditedRecords(
+      userId,
+      productId,
+      storeName,
+      replacesRecordId,
+    );
+
+    for (const offer of offers) {
+      await productRepository.saveUserEditedRecord(
+        userId,
+        productId,
+        offer,
+        replacesRecordId,
+      );
+    }
+
+    return { status: "saved" };
+  }
+
+  async addCustomLinkRecord(
+    userId: number,
+    productId: number,
+    customUrl: string,
+    variantId?: string,
+  ): Promise<CustomLinkResponse> {
+    const collectionRecord =
+      await productRepository.findCollectionByUserProductId(userId, productId);
+    if (!collectionRecord) {
+      throw new NotFoundError("Product not found in your collection");
+    }
+
+    const storeName = parser.getStoreNameFromLink(customUrl);
+
+    // a parsed record for this store belongs to the replace flow instead
+    const existingRecord =
+      await productRepository.findStoreRecordByProductAndStore(
+        productId,
+        storeName,
+      );
+    if (existingRecord) {
+      throw new ConflictError(
+        "This product already has a parsed record for this store — replace it instead",
+      );
+    }
+
+    const parsedProduct = await this.parseCustomLink(customUrl);
+    const offers = this.resolveCustomLinkOffers(parsedProduct, variantId);
+
+    if (!offers) {
+      return this.needsVariantResponse(customUrl, storeName, parsedProduct);
+    }
+
+    if (offers.length === 0) {
+      throw new BadGatewayError(
+        "Could not find the selected variant on the page. Please try again.",
+      );
+    }
+
+    await productRepository.deleteUserEditedRecords(
+      userId,
+      productId,
+      storeName,
+      null,
+    );
+
+    for (const offer of offers) {
+      await productRepository.saveUserEditedRecord(
+        userId,
+        productId,
+        offer,
+        null,
+      );
+    }
+
+    return { status: "saved" };
+  }
+
+  async removeCustomLinkRecord(
+    userId: number,
+    productId: number,
+    recordId: number,
+  ): Promise<void> {
+    const record = await this.getOwnedStoreRecord(userId, productId, recordId);
+
+    if (record.origin !== StoreRecordOrigin.UserEdit) {
+      throw new NotFoundError("Custom store record not found");
+    }
+
+    // remove the whole custom set for this store (every offer of the option)
+    await productRepository.deleteUserEditedRecords(
+      userId,
+      productId,
+      record.storeName,
+      record.replacesStoreRecordId,
+    );
+  }
+
+  private async getOwnedStoreRecord(
+    userId: number,
+    productId: number,
+    recordId: number,
+  ): Promise<StoreRecord> {
+    const collectionRecord =
+      await productRepository.findCollectionByUserProductId(userId, productId);
+
+    if (!collectionRecord) {
+      throw new NotFoundError("Product not found in your collection");
+    }
+
+    const record = await productRepository.findStoreRecordById(recordId);
+
+    if (!record || record.product.id !== productId) {
+      throw new NotFoundError("Store record not found for this product");
+    }
+
+    return record;
+  }
+
+  private async parseCustomLink(
+    customUrl: string,
+  ): Promise<ParsedStoreProduct> {
+    const parsedProduct = await parser.parseSingleProduct(customUrl);
+
+    if (!parsedProduct) {
+      throw new BadGatewayError("Could not parse the custom link");
+    }
+
+    return parsedProduct;
+  }
+
+  private needsVariantResponse(
+    customUrl: string,
+    storeName: StoreName,
+    parsedProduct: ParsedStoreProduct,
+  ): CustomLinkResponse {
+    return {
+      status: "needs_variant",
+      customUrl,
+      primaryStore: storeName,
+      product: {
+        name: parsedProduct.baseName ?? parsedProduct.name,
+        brand: parsedProduct.brand,
+        image: parsedProduct.image,
+      },
+      variants: parsedProduct.variants!,
+    };
+  }
+
+  private resolveCustomLinkOffers(
+    parsedProduct: ParsedStoreProduct,
+    variantId?: string,
+  ): ParsedProduct[] | null {
+    if (variantId) {
+      return (
+        parsedProduct.variants?.find(
+          (variant) => variant.variantId === variantId,
+        )?.offers ?? []
+      );
+    }
+
+    if (parsedProduct.variants && parsedProduct.variants.length > 1) {
+      return null;
+    }
+
+    return parsedProduct.variants && parsedProduct.variants.length === 1
+      ? parsedProduct.variants[0].offers
+      : [parsedProduct];
+  }
+
   private getCacheVariantIds(
     storeName: StoreName,
     productLink: string,
@@ -201,12 +414,13 @@ export class ProductService {
 
   private async getExistingProductResponse(
     storeRecord: StoreRecordWithLowestPrice,
+    userId?: number,
   ): Promise<ParseResponse> {
     const productId = storeRecord.product.id;
     const primaryStoreName = storeRecord.storeName;
 
     const existingStoreRecords =
-      await productRepository.getStoreRecordsWithProductId(productId);
+      await productRepository.getStoreRecordsWithProductId(productId, userId);
 
     await this.ensureUpdatedRecords(existingStoreRecords);
 
@@ -355,6 +569,9 @@ export class ProductService {
       lowestMonthPrice: product.lowestMonthPrice,
       variantId: product.variantId ?? undefined,
       options: product.options ?? undefined,
+      recordId: product.id,
+      isCustom: product.origin === StoreRecordOrigin.UserEdit,
+      replacesRecordId: product.replacesStoreRecordId ?? undefined,
     };
   }
 

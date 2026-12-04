@@ -60,6 +60,12 @@ export class NotificationRepository {
       .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
       .andWhere('collection.notifyOnPriceDrop = :notify', { notify: true })
       .andWhere('user.notifyPriceDrop = :userNotify', { userNotify: true })
+      .andWhere(
+        `("storeRecord"."origin" = 'parser' OR ("storeRecord"."origin" = 'user_edit' AND "storeRecord"."origin_id" = "user"."id"))`,
+      )
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM "Store_Records" "replacement" WHERE "replacement"."replaces_store_record_id" = "storeRecord"."id" AND "replacement"."origin" = 'user_edit' AND "replacement"."origin_id" = "user"."id")`,
+      )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
       .getRawMany<PendingNotifData>();
@@ -105,6 +111,12 @@ export class NotificationRepository {
       .where('queue.status = :status', { status: PriceDropQueueStatus.PENDING })
       .andWhere('collection.notify_back_in_stock = :notify', { notify: true })
       .andWhere('user.notify_back_in_stock = :userNotify', { userNotify: true })
+      .andWhere(
+        `("storeRecord"."origin" = 'parser' OR ("storeRecord"."origin" = 'user_edit' AND "storeRecord"."origin_id" = "user"."id"))`,
+      )
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM "Store_Records" "replacement" WHERE "replacement"."replaces_store_record_id" = "storeRecord"."id" AND "replacement"."origin" = 'user_edit' AND "replacement"."origin_id" = "user"."id")`,
+      )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
       .getRawMany<PendingBackInStockData>();

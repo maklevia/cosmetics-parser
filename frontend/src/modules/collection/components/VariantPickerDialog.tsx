@@ -22,12 +22,14 @@ interface Props {
   needsVariant: NeedsVariantParseResult;
   productLink: string;
   refreshProducts: () => void;
+  onVariantSelect?: (variantId: string) => Promise<boolean>;
 }
 
 export const variantPickerDialog = createOverlay((props: Props) => {
-  const { needsVariant, productLink, refreshProducts } = props;
+  const { needsVariant, productLink, refreshProducts, onVariantSelect } = props;
   const contentRef = useRef<HTMLDivElement>(null);
   const { isLoading: isParsing, parse, errorMessage, setErrorMessage } = useParserByLink();
+  const [isBusy, setIsBusy] = useState(false);
 
   const [selectedVariantId, setSelectedVariantId] = useState(() => {
     const defaultVariant =
@@ -39,6 +41,21 @@ export const variantPickerDialog = createOverlay((props: Props) => {
 
   const handleConfirm = async () => {
     if (!selectedVariantId) return;
+
+    if (onVariantSelect) {
+      setIsBusy(true);
+      try {
+        const shouldClose = await onVariantSelect(selectedVariantId);
+        if (shouldClose) {
+          variantPickerDialog.close("a");
+        }
+      } catch {
+        setErrorMessage("Could not save the selected variant. Please try again.");
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
 
     try {
       const response = await parse(productLink, selectedVariantId);
@@ -199,10 +216,10 @@ export const variantPickerDialog = createOverlay((props: Props) => {
                 bg="brand.solid"
                 _hover={{ bg: "brand.hover" }}
                 onClick={handleConfirm}
-                loading={isParsing}
+                loading={onVariantSelect ? isBusy : isParsing}
                 disabled={!selectedVariantId}
               >
-                Search Other Stores
+                {onVariantSelect ? "Save Variant" : "Search Other Stores"}
               </Button>
             </Dialog.Footer>
             <DialogCloseTrigger />

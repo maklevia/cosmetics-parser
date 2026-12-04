@@ -1,24 +1,28 @@
 import type { ProductRecord } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
+import { StoreRecordRow } from "@fe/modules/collection/components/ProductStoreRecordsCard/StoreRecordRow";
 import {
-  Badge,
   Box,
   Button,
   Card,
-  HStack,
   Image,
   Stack,
   Text,
 } from "@chakra-ui/react";
-import { Link } from "react-router-dom";
 
 interface ProductStoreRecordsCardProps {
   products: ProductRecord[];
   storeName: string;
+  onReplaceRecord?: (record: ProductRecord) => void;
+  onAddCustomLink?: () => void;
+  onRemoveRecord?: (record: ProductRecord) => void;
 }
 
 export function ProductStoreRecordsCard({
   products,
   storeName,
+  onReplaceRecord,
+  onAddCustomLink,
+  onRemoveRecord,
 }: ProductStoreRecordsCardProps) {
   const firstProduct = products[0];
 
@@ -51,6 +55,23 @@ export function ProductStoreRecordsCard({
           <Text color="fg.muted" textAlign="center" fontSize="sm">
             Product not found on {storeName}
           </Text>
+          {onAddCustomLink && (
+            <Button
+              variant="outline"
+              size="sm"
+              mt={3}
+              color="brand.text"
+              borderColor="brand.text"
+              _dark={{
+                color: "#E9D8DB",
+                borderColor: "rgba(233, 216, 219, 0.4)",
+                _hover: { bg: "rgba(233, 216, 219, 0.1)" },
+              }}
+              onClick={onAddCustomLink}
+            >
+              Add custom link
+            </Button>
+          )}
         </Card.Body>
       ) : (
         <Card.Body gap="4" px={4} py={5} display="flex" flexDirection="column">
@@ -86,54 +107,12 @@ export function ProductStoreRecordsCard({
 
           <Stack gap={3} mt="auto">
             {products.map((product, index) => (
-              <Box
+              <StoreRecordRow
                 key={product.variantId ?? `${product.link}-${index}`}
-                bg="gray.50"
-                _dark={{ bg: "rgba(0,0,0,0.15)" }}
-                p={3}
-                borderRadius="xl"
-              >
-                <HStack justify="space-between">
-                  <Text fontSize="lg" fontWeight="bold">
-                    ₴{product.price}
-                  </Text>
-                  <HStack gap={2}>
-                    {product.options?.warehouse && (
-                      <Badge colorPalette="pink" variant="subtle">
-                        {product.options.warehouse.toUpperCase()}
-                      </Badge>
-                    )}
-                    <Badge colorPalette={product.inStock ? "green" : "red"} variant="subtle">
-                      {product.inStock ? "In stock" : "Out of stock"}
-                    </Badge>
-                  </HStack>
-                </HStack>
-
-                {product.lowestMonthPrice && (
-                  <Text fontSize="xs" color="fg.muted" mt={1}>
-                    Lowest price for the last month: ₴{product.lowestMonthPrice}
-                  </Text>
-                )}
-
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  mt={2}
-                  w="100%"
-                  color="brand.text"
-                  borderColor="brand.text"
-                  _dark={{
-                    color: "#E9D8DB",
-                    borderColor: "rgba(233, 216, 219, 0.4)",
-                    _hover: { bg: "rgba(233, 216, 219, 0.1)" },
-                  }}
-                >
-                  <Link to={product.link} target="_blank">
-                    View in store
-                  </Link>
-                </Button>
-              </Box>
+                record={product}
+                onReplaceRecord={onReplaceRecord}
+                onRemoveRecord={onRemoveRecord}
+              />
             ))}
           </Stack>
         </Card.Body>

@@ -18,6 +18,7 @@ interface HookOutput {
         productId: number,
         patch: Partial<ProductNotificationSettings>,
     ) => Promise<void>;
+    removeCustomRecord: (productId: number, recordId: number) => Promise<void>;
 }
 
 export function useProductDetails(): HookOutput {
@@ -55,5 +56,18 @@ export function useProductDetails(): HookOutput {
         [],
     );
 
-    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings}
+    const removeCustomRecord = useCallback(
+        async (productId: number, recordId: number) => {
+            try {
+                await api.delete(`/product/${productId}/records/${recordId}/custom-link`);
+            } catch {
+                toaster.error({ title: "Failed to remove the custom record" });
+                return;
+            }
+            await showDetails(productId);
+        },
+        [showDetails],
+    );
+
+    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings, removeCustomRecord}
 }
