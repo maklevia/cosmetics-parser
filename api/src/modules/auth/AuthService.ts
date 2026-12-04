@@ -32,12 +32,13 @@ export class AuthService {
     return accessToken;
   }
 
-  createRefreshToken(userId: number, userEmail: string): string {
+  createRefreshToken(userId: number, userEmail: string, tokenVersion = 0): string {
     const refreshTokenSecret = getEnvOrThrow("REFRESH_TOKEN_SECRET");
     const refreshToken: string = jwt.sign(
       {
         userId: userId,
         userEmail: userEmail,
+        tokenVersion: tokenVersion,
       },
       refreshTokenSecret,
       { expiresIn: "30d" },
@@ -83,6 +84,10 @@ export class AuthService {
     }
 
     const newPasswordHash: string = await this.hashPassword(newPassword);
-    await this.userRepository.updateUser(userId, {password: newPasswordHash});
+    // Bumping the version invalidates every refresh token issued before the reset.
+    await this.userRepository.updateUser(userId, {
+      password: newPasswordHash,
+      tokenVersion: (user.tokenVersion ?? 0) + 1,
+    });
   }
 }
