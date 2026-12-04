@@ -28,4 +28,8 @@ export class NotificationService {
   async getDropsByBatchId(batchId: string): Promise<any[]> {
     return await notifRepositories.getDropsByBatchId(batchId);
   }
+
+  async getBackInStockByBatchId(batchId: string): Promise<any[]> {
+    return await notifRepositories.getBackInStockByBatchId(batchId);
+  }
 }

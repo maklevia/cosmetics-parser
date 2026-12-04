@@ -2,9 +2,10 @@ import { NotificationRepository } from "@api/modules/notification/NotificationRe
 import { getAllGateways } from "@api/gateways/getGateway.js";
 import { ChannelNotificationError } from "@api/errors/ChannelErrors.js";
 import { ChannelName } from "@api/types/Enums.js";
+import { formatStoreName } from "@api/utils/formatStoreName.js";
 import { ChannelRepository } from "@api/modules/channel/ChannelRepository.js";
 import { AppError } from "@api/errors/AppError.js";
-import { PendingNotifData, PriceDropDInfo } from "@api/types/NotificationTypes.js";
+import { BackInStockInfo, PendingBackInStockData, PendingNotifData, PriceDropDInfo } from "@api/types/NotificationTypes.js";
 import crypto from "crypto";
 
 const notifRepository = new NotificationRepository();
@@ -24,6 +25,20 @@ export class NotificationCron {
 
       if (processedQueueIds.length > 0) {
         await notifRepository.updatePriceDropQueue(processedQueueIds);
+      }
+
+      const backInStockData = await notifRepository.getPendingBackInStockData();
+      const processedBackInStockIds: number[] = [];
+
+      for (const user of backInStockData) {
+        await this.processUserBackInStockNotifications(
+          user,
+          processedBackInStockIds,
+        );
+      }
+
+      if (processedBackInStockIds.length > 0) {
+        await notifRepository.updateBackInStockQueue(processedBackInStockIds);
       }
       console.log("Finished to send notifications");
     } catch (error) {
@@ -54,6 +69,88 @@ export class NotificationCron {
       await this.dispatchNotificationToGateways(user.userId, user.priceDropsData[0], channelAccountIds, failedChannels, batchId);
     } else if (user.priceDropsData.length > 1) {
       await this.dispatchSummaryToGateways(user.userId, user.priceDropsData.length, channelAccountIds, failedChannels, batchId);
+    }
+  }
+
+  private async processUserBackInStockNotifications(
+    user: PendingBackInStockData,
+    processedQueueIds: number[],
+  ): Promise<void> {
+    const channelAccountIds: Partial<Record<ChannelName, number | null>> = {
+      [ChannelName.Telegram]: user.telegramAccountId,
+    };
+    const failedChannels = new Set<ChannelName>();
+
+    const batchId = crypto.randomBytes(8).toString("hex");
+
+    for (const backInStockData of user.backInStockData) {
+      await this.createInAppBackInStockNotification(user.userId, backInStockData);
+      processedQueueIds.push(backInStockData.queueId);
+    }
+
+    // Assign batch_id to all queue items for this user
+    const queueIds = user.backInStockData.map(d => d.queueId);
+    await notifRepository.assignBackInStockBatchId(queueIds, batchId);
+
+    if (user.backInStockData.length === 1) {
+      await this.dispatchBackInStockToGateways(user.userId, user.backInStockData[0], channelAccountIds, failedChannels, batchId);
+    } else if (user.backInStockData.length > 1) {
+      await this.dispatchBackInStockSummaryToGateways(user.userId, user.backInStockData.length, channelAccountIds, failedChannels, batchId);
+    }
+  }
+
+  private async createInAppBackInStockNotification(userId: number, backInStockData: BackInStockInfo): Promise<void> {
+    const title = "✅ Back in Stock";
+    const message = `${backInStockData.productName} is back in stock at ${formatStoreName(backInStockData.storeName)}`;
+    await notifRepository.createUserNotification(
+      userId,
+      title,
+      message,
+      backInStockData.productId,
+      backInStockData?.image,
+    );
+  }
+
+  private async dispatchBackInStockToGateways(
+    userId: number,
+    backInStockData: BackInStockInfo,
+    channelAccountIds: Partial<Record<ChannelName, number | null>>,
+    failedChannels: Set<ChannelName>,
+    batchId: string,
+  ): Promise<void> {
+    for (const [channelName, gateway] of gateways) {
+      const accountId = channelAccountIds[channelName];
+      if (!accountId || failedChannels.has(channelName)) continue;
+
+      try {
+        await gateway.sendBackInStockNotification(accountId, {
+          name: backInStockData.productName,
+          link: backInStockData.productLink,
+          image: backInStockData.image,
+          storeName: backInStockData.storeName,
+        }, batchId);
+      } catch (error) {
+        await this.handleGatewayError(error, userId, channelName, failedChannels);
+      }
+    }
+  }
+
+  private async dispatchBackInStockSummaryToGateways(
+    userId: number,
+    count: number,
+    channelAccountIds: Partial<Record<ChannelName, number | null>>,
+    failedChannels: Set<ChannelName>,
+    batchId: string,
+  ): Promise<void> {
+    for (const [channelName, gateway] of gateways) {
+      const accountId = channelAccountIds[channelName];
+      if (!accountId || failedChannels.has(channelName)) continue;
+
+      try {
+        await gateway.sendBackInStockSummary(accountId, count, batchId);
+      } catch (error) {
+        await this.handleGatewayError(error, userId, channelName, failedChannels);
+      }
     }
   }
 

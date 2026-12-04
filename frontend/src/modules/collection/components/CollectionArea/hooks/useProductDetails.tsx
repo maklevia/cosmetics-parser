@@ -3,14 +3,26 @@ import type { ParsedProducts } from "@fe/modules/collection/components/ParseForm
 import { useState, useCallback } from "react";
 import { isAxiosError } from "axios";
 import { toaster } from "@fe/components/ui/toaster";
+
+export interface ProductNotificationSettings {
+    notifyPriceDrop: boolean;
+    notifyBackInStock: boolean;
+}
+
 interface HookOutput {
     isLoading: boolean;
     productDetails: ParsedProducts | undefined;
+    notificationSettings: ProductNotificationSettings | null;
     showDetails: (productId: number) => Promise<void>;
+    updateNotificationSettings: (
+        productId: number,
+        patch: Partial<ProductNotificationSettings>,
+    ) => Promise<void>;
 }
 
 export function useProductDetails(): HookOutput {
     const [productDetails, setProductDetails] = useState<ParsedProducts>();
+    const [notificationSettings, setNotificationSettings] = useState<ProductNotificationSettings | null>(null);
     const [isLoading, setIsLoading] = useState(false)
 
     const showDetails = useCallback(async (productId: number) => {
@@ -19,6 +31,7 @@ export function useProductDetails(): HookOutput {
             const response = await api.get(`/product/${productId}/details`);
             const fetchedDetails: ParsedProducts = response.data.storeRecords;
             setProductDetails(fetchedDetails);
+            setNotificationSettings(response.data.notificationSettings ?? null);
         } catch (error) {
             if (isAxiosError(error) && error.response && error.response.status < 500) {
                 toaster.error({ title: "Failed to load product details" });
@@ -28,5 +41,19 @@ export function useProductDetails(): HookOutput {
         }
     }, []);
 
-    return {isLoading, productDetails, showDetails}
+    const updateNotificationSettings = useCallback(
+        async (productId: number, patch: Partial<ProductNotificationSettings>) => {
+            try {
+                await api.patch(`/product/${productId}/notifications`, patch);
+                setNotificationSettings((prev) =>
+                    prev ? { ...prev, ...patch } : prev,
+                );
+            } catch {
+                toaster.error({ title: "Failed to update notification settings" });
+            }
+        },
+        [],
+    );
+
+    return {isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings}
 }

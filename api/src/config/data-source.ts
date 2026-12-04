@@ -7,6 +7,7 @@ import { StoreRecord } from "@api/modules/product/StoreRecord.js";
 import { StoreRecordOverride } from "@api/modules/product/StoreRecordOverride.js";
 import { PriceHistory } from "@api/modules/product/PriceHistory.js";
 import { PriceDropQueue } from "@api/modules/notification/PriceDropQueue.js";
+import { BackInStockQueue } from "@api/modules/notification/BackInStockQueue.js";
 import { UserNotification } from "@api/modules/notification/UserNotification.js";
 import { ChannelToken } from "@api/modules/channel/ChannelToken.js";
 import { getEnvOrThrow } from "@api/utils/getEnvOrThrow.js";
@@ -30,7 +31,7 @@ export const AppDataSource = new DataSource({
     poolSize: 30,
     entities: [
         User, Product, Collection, StoreRecord, StoreRecordOverride,
-        PriceHistory, PriceDropQueue, UserNotification, ChannelToken
+        PriceHistory, PriceDropQueue, BackInStockQueue, UserNotification, ChannelToken
     ],
     migrations: [__dirname + "/../migrations/*.{js,ts}"],
 })

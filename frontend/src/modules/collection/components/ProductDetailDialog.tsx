@@ -1,9 +1,11 @@
 import { createOverlay, Dialog, Portal, Button, HStack, Box, Text } from "@chakra-ui/react";
 import { ProductStoreRecordsCard } from "./ProductStoreRecordsCard";
+import { ProductNotificationsMenu } from "./ProductNotificationsMenu";
 import type { ProductRecord } from "@fe/modules/collection/components/ParseForm/types/parsedProduct";
 import type { StoreName } from "@fe/types/store.typedefs";
 import { formatStoreName } from "@fe/utils/stringUtils";
 import { useProductDetails } from "@fe/modules/collection/components/CollectionArea/hooks/useProductDetails";
+import { useAuth } from "@fe/modules/auth/hooks/useAuth";
 import { deleteProductDialog } from "@fe/modules/collection/components/CollectionArea/components/DeleteProductDialog";
 import { DialogCloseTrigger } from "@fe/components/ui/dialog";
 import { useEffect, useRef } from "react";
@@ -15,7 +17,8 @@ interface Props {
 
 export const productDetailDialog = createOverlay((props: Props) => {
   const { productId, refreshProducts } = props;
-  const { isLoading, productDetails, showDetails } = useProductDetails();
+  const { user } = useAuth();
+  const { isLoading, productDetails, notificationSettings, showDetails, updateNotificationSettings } = useProductDetails();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,9 +59,23 @@ export const productDetailDialog = createOverlay((props: Props) => {
             </Dialog.Body>
 
             <Dialog.Footer>
-              <Button colorPalette="red" variant="outline" onClick={() => deleteProductDialog.open("a", {productId, refreshProducts})}>
-                Delete product from Collection
-              </Button>
+              <HStack gap={3}>
+                {notificationSettings && (
+                  <ProductNotificationsMenu
+                    settings={notificationSettings}
+                    appSettings={{
+                      notifyPriceDrop: user?.notifyPriceDrop ?? true,
+                      notifyBackInStock: user?.notifyBackInStock ?? true,
+                    }}
+                    onUpdate={(patch) =>
+                      updateNotificationSettings(productId, patch)
+                    }
+                  />
+                )}
+                <Button colorPalette="red" variant="outline" onClick={() => deleteProductDialog.open("a", {productId, refreshProducts})}>
+                  Delete product from Collection
+                </Button>
+              </HStack>
             </Dialog.Footer>
             <DialogCloseTrigger />
           </Dialog.Content>

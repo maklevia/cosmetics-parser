@@ -109,13 +109,31 @@ export class ProductService {
 
   async getProductStoreRecords(
     productId: number,
-  ): Promise<Record<StoreName, ParsedProduct[]>> {
+    userId?: number,
+  ): Promise<{
+    storeRecords: Record<StoreName, ParsedProduct[]>;
+    notificationSettings: {
+      notifyPriceDrop: boolean;
+      notifyBackInStock: boolean;
+    } | null;
+  }> {
     const storeRecords =
       await productRepository.getStoreRecordsWithProductId(productId);
 
     if (storeRecords.length === 0) {
       throw new NotFoundError("No store records found for this product");
     }
+
+    const collectionRecord = userId
+      ? await productRepository.findCollectionByUserProductId(userId, productId)
+      : null;
+
+    const notificationSettings = collectionRecord
+      ? {
+          notifyPriceDrop: collectionRecord.notifyOnPriceDrop,
+          notifyBackInStock: collectionRecord.notifyBackInStock,
+        }
+      : null;
 
     const storeProducts: Record<StoreName, ParsedProduct[]> = {
       eva: [],
@@ -129,7 +147,26 @@ export class ProductService {
       );
     }
 
-    return storeProducts;
+    return { storeRecords: storeProducts, notificationSettings };
+  }
+
+  async updateProductNotificationSettings(
+    userId: number,
+    productId: number,
+    settings: { notifyOnPriceDrop?: boolean; notifyBackInStock?: boolean },
+  ): Promise<void> {
+    const collectionRecord =
+      await productRepository.findCollectionByUserProductId(userId, productId);
+
+    if (!collectionRecord) {
+      throw new NotFoundError("Product not found in your collection");
+    }
+
+    await productRepository.updateCollectionNotificationSettings(
+      userId,
+      productId,
+      settings,
+    );
   }
 
   async deleteProductFromCollection(

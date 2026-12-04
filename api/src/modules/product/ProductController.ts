@@ -31,14 +31,47 @@ export class ProductController {
         throw new ValidationError("Invalid product ID");
     }
 
-    const storeRecords =
-      await this.productService.getProductStoreRecords(productId);
+    const userId: number = getAuthUser(res).userId;
+    const { storeRecords, notificationSettings } =
+      await this.productService.getProductStoreRecords(productId, userId);
     res
       .status(200)
       .json({
         message: `Got product details for product ${productId}`,
         storeRecords,
+        notificationSettings,
       });
+  };
+
+  updateProductNotifications = async (req: Request, res: Response) => {
+    const productId: number = parseInt(req.params.productId, 10);
+
+    if (isNaN(productId)) {
+      throw new ValidationError("Invalid product ID");
+    }
+
+    const userId: number = getAuthUser(res).userId;
+    const { notifyPriceDrop, notifyBackInStock } = req.body;
+
+    const settings: { notifyOnPriceDrop?: boolean; notifyBackInStock?: boolean } = {};
+    if (typeof notifyPriceDrop === 'boolean') {
+      settings.notifyOnPriceDrop = notifyPriceDrop;
+    }
+    if (typeof notifyBackInStock === 'boolean') {
+      settings.notifyBackInStock = notifyBackInStock;
+    }
+
+    if (Object.keys(settings).length === 0) {
+      throw new ValidationError('At least one notification setting is required');
+    }
+
+    await this.productService.updateProductNotificationSettings(
+      userId,
+      productId,
+      settings,
+    );
+
+    res.status(200).json({ message: 'Product notification settings updated successfully' });
   };
 
   deleteProductFromCollection = async (req: Request, res: Response) => {
