@@ -14,6 +14,9 @@ import { Column, CreateDateColumn, UpdateDateColumn, Entity, OneToMany, PrimaryG
         @Column({type: "varchar", length: 255})
         password: string;
 
+        @Column({name: "token_version", type: "int", default: 0})
+        tokenVersion: number;
+
         @Column({type: "varchar", length: 25, nullable: true})
         name: string;
 

@@ -13,6 +13,12 @@ export class UserService {
     return user;
   }
 
+  async findUserById(userId: number): Promise<User | null> {
+    const user = await userRepository.findUserById(userId);
+
+    return user;
+  }
+
   async createUser(email: string, password: string): Promise<User | null> {
     const hashedPassword = await authService.hashPassword(password);
 

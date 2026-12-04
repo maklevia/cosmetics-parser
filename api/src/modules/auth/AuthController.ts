@@ -5,8 +5,13 @@ import {
   cookiesAccessOptions,
   cookiesRefreshOptions,
 } from "@api/utils/cookieUtils.js";
-import { AuthenticationError, ConflictError } from "@api/errors/AppError.js";
+import {
+  AuthenticationError,
+  ConflictError,
+  ValidationError,
+} from "@api/errors/AppError.js";
 import { getAuthUser } from "@api/middlewares/authMiddleware.js";
+import { validateEmail, validatePassword } from "@api/utils/validationUtils.js";
 
 export class AuthController {
   private userService: UserService;
@@ -18,7 +23,9 @@ export class AuthController {
   }
 
   signup = async (req: Request, res: Response) => {
-    const { email, password } = req.body;
+    const email = validateEmail(req.body.email);
+    const password = validatePassword(req.body.password);
+
     const existingUser = await this.userService.findUserByEmail(email);
 
     if (existingUser) {
@@ -38,18 +45,25 @@ export class AuthController {
     const refreshToken = this.authService.createRefreshToken(
       newUser.id,
       newUser.email,
+      newUser.tokenVersion ?? 0,
     );
 
     res.cookie("accessToken", accessToken, cookiesAccessOptions);
     res.cookie("refreshToken", refreshToken, cookiesRefreshOptions);
     return res.status(201).json({
       message: "Created user",
-      newUser,
+      user: { id: newUser.id, email: newUser.email },
     });
   };
 
   login = async (req: Request, res: Response) => {
-    const { email, enteredPassword } = req.body;
+    const email = validateEmail(req.body.email);
+    const enteredPassword: unknown = req.body.enteredPassword;
+
+    if (typeof enteredPassword !== "string" || enteredPassword.length === 0) {
+      throw new AuthenticationError("Invalid credentials");
+    }
+
     const existingUser = await this.userService.findUserByEmail(email);
     //checking if email is registered in db
     if (!existingUser) {
@@ -70,6 +84,7 @@ export class AuthController {
     const refreshToken = this.authService.createRefreshToken(
       existingUser.id,
       existingUser.email,
+      existingUser.tokenVersion ?? 0,
     );
 
     res.cookie("accessToken", accessToken, cookiesAccessOptions);
@@ -85,45 +100,66 @@ export class AuthController {
 
     this.authService.validateRefreshToken(
       refreshToken,
-      (error, decodedUser) => {
+      async (error, decodedUser) => {
         if (error || !decodedUser) {
-          res.clearCookie("accessToken", cookiesAccessOptions);
-          res.clearCookie("refreshToken", cookiesRefreshOptions);
-          // legacy Path='/auth/refresh' cleanup for users with old cookie
-          res.clearCookie("refreshToken", { ...cookiesRefreshOptions, path: '/auth/refresh' });
-          return next(new AuthenticationError("No refresh token"));
+          return this.rejectRefresh(res, next);
         }
 
-        const user = decodedUser;
+        try {
+          const user = await this.userService.findUserById(decodedUser.userId);
 
-        //refresh token validated, can create new access token
-        const accessToken = this.authService.createAccessToken(
-          user.userId,
-          user.userEmail,
-        );
-        res.cookie("accessToken", accessToken, cookiesAccessOptions);
-        return res.status(200).json({
-          message: "User refresh token validated. Can create new access token.",
-        });
+          if (
+            !user ||
+            (decodedUser.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)
+          ) {
+            return this.rejectRefresh(res, next);
+          }
+
+          //refresh token validated, can create new access token
+          const accessToken = this.authService.createAccessToken(
+            user.id,
+            user.email,
+          );
+          res.cookie("accessToken", accessToken, cookiesAccessOptions);
+          return res.status(200).json({
+            message: "User refresh token validated. Can create new access token.",
+          });
+        } catch (refreshError) {
+          return next(refreshError);
+        }
       },
     );
   };
 
   logout = async (req: Request, res: Response) => {
-    res.clearCookie("accessToken", cookiesAccessOptions);
-    res.clearCookie("refreshToken", cookiesRefreshOptions);
-    res.clearCookie("refreshToken", { ...cookiesRefreshOptions, path: '/auth/refresh' });
+    this.clearAuthCookies(res);
 
     return res.status(200).json({ message: "Successfully logged out" });
   };
 
   resetPassword = async (req: Request, res: Response) => {
     const userId: number = getAuthUser(res).userId;
-    const newPassword: string = req.body.newPassword;
     const oldPassword: string = req.body.oldPassword;
+    const newPassword = validatePassword(req.body.newPassword, "New password");
+
+    if (typeof oldPassword !== "string" || oldPassword.length === 0) {
+      throw new ValidationError("Old password is required");
+    }
 
     await this.authService.resetPassword(userId, oldPassword, newPassword);
 
     res.status(200).json({message: 'Password resetted successfully'});
+  }
+
+  private clearAuthCookies = (res: Response): void => {
+    res.clearCookie("accessToken", cookiesAccessOptions);
+    res.clearCookie("refreshToken", cookiesRefreshOptions);
+    // legacy Path='/auth/refresh' cleanup for users with old cookie
+    res.clearCookie("refreshToken", { ...cookiesRefreshOptions, path: '/auth/refresh' });
+  }
+
+  private rejectRefresh = (res: Response, next: NextFunction): void => {
+    this.clearAuthCookies(res);
+    next(new AuthenticationError("No refresh token"));
   }
 }

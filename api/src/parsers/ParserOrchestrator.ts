@@ -36,24 +36,32 @@ export class ParserOrchestrator {
       throw new ValidationError("Provided link is invalid");
     }
 
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new ValidationError("Provided link is invalid");
+    }
+
     const path = url.pathname;
 
-    if (url.hostname.endsWith("makeup.com.ua") && /\/product\/\d+/.test(path)) {
+    if (this.matchesDomain(url.hostname, "makeup.com.ua") && /\/product\/\d+/.test(path)) {
       return StoreName.Makeup;
     }
 
-    if (url.hostname.endsWith("eva.ua") && /\/pr\d+/.test(path)) {
+    if (this.matchesDomain(url.hostname, "eva.ua") && /\/pr\d+/.test(path)) {
       return StoreName.Eva;
     }
 
     if (
-      url.hostname.endsWith("notino.ua") &&
+      this.matchesDomain(url.hostname, "notino.ua") &&
       path.split("/").filter(Boolean).length >= 2
     ) {
       return StoreName.Notino;
     }
 
     throw new ValidationError("Provided link is not supported");
+  }
+
+  private matchesDomain(hostname: string, domain: string): boolean {
+    return hostname === domain || hostname.endsWith(`.${domain}`);
   }
 
   getStoreNameFromLink(link: string): StoreName {

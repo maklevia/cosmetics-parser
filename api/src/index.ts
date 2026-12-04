@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import { authRoutes } from "@api/modules/auth/authRoutes.js";
 import cookieParser from "cookie-parser";
 import { authMiddleware } from "@api/middlewares/authMiddleware.js";
@@ -11,9 +12,11 @@ import { channelRoutes } from "@api/modules/channel/channelRoutes.js";
 import { userRoutes } from "@api/modules/user/userRoutes.js";
 import "@api/config/index.js";
 import { errorMiddleware } from "@api/middlewares/errorMiddleware.js";
+import { globalLimiter } from "@api/middlewares/rateLimiters.js";
 import { AppDataSource } from "@api/config/data-source.js";
 
 const app = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 const port = getEnvOrThrow('API_PORT');
 
@@ -24,8 +27,11 @@ const corsOptions = {
   credentials: true,
 };
 
+app.use(helmet());
 app.use(express.json());
 
+// Health checks keep their own CORS policy and are exempt from the global
+// limiter so monitoring probes cannot be throttled by real traffic.
 app.use('/health', cors({ origin: '*', credentials: false }));
 app.get('/health', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -44,6 +50,7 @@ app.get('/health', async (_req, res) => {
 
 app.use(cors(corsOptions));
 app.use(cookieParser());
+app.use(globalLimiter);
 
 app.use('/auth', authRoutes);
 app.use('/product', productRoutes)
