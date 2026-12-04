@@ -61,7 +61,10 @@ export class NotificationRepository {
       .andWhere('collection.notifyOnPriceDrop = :notify', { notify: true })
       .andWhere('user.notifyPriceDrop = :userNotify', { userNotify: true })
       .andWhere(
-        'NOT EXISTS (SELECT 1 FROM "Store_Records_Overrides" "sro" WHERE "sro"."user_id" = "user"."id" AND "sro"."store_record_id" = "storeRecord"."id")',
+        `("storeRecord"."origin" = 'parser' OR ("storeRecord"."origin" = 'user_edit' AND "storeRecord"."origin_id" = "user"."id"))`,
+      )
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM "Store_Records" "replacement" WHERE "replacement"."replaces_store_record_id" = "storeRecord"."id" AND "replacement"."origin" = 'user_edit' AND "replacement"."origin_id" = "user"."id")`,
       )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
@@ -109,7 +112,10 @@ export class NotificationRepository {
       .andWhere('collection.notify_back_in_stock = :notify', { notify: true })
       .andWhere('user.notify_back_in_stock = :userNotify', { userNotify: true })
       .andWhere(
-        'NOT EXISTS (SELECT 1 FROM "Store_Records_Overrides" "sro" WHERE "sro"."user_id" = "user"."id" AND "sro"."store_record_id" = "storeRecord"."id")',
+        `("storeRecord"."origin" = 'parser' OR ("storeRecord"."origin" = 'user_edit' AND "storeRecord"."origin_id" = "user"."id"))`,
+      )
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM "Store_Records" "replacement" WHERE "replacement"."replaces_store_record_id" = "storeRecord"."id" AND "replacement"."origin" = 'user_edit' AND "replacement"."origin_id" = "user"."id")`,
       )
       .groupBy('user.id')
       .addGroupBy('user.telegramAccountId')
