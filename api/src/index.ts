@@ -20,16 +20,12 @@ const port = getEnvOrThrow('API_PORT');
 setupCronJobs();
 
 const corsOptions = {
-  origin: [getEnvOrThrow('FE_ORIGIN'), process.env.LANDING_ORIGIN ?? 'https://maklevia.github.io'],
+  origin: [getEnvOrThrow('FE_ORIGIN'), getEnvOrThrow('LANDING_ORIGIN')],
   credentials: true,
 };
 
 app.use(express.json());
-app.use(cookieParser());
 
-// Public, cache-free health check used by the landing page and uptime monitors.
-// It is mounted before the credentialed CORS middleware because it needs to be
-// readable from the GitHub Pages origin without exposing the rest of the API.
 app.use('/health', cors({ origin: '*', credentials: false }));
 app.get('/health', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -47,6 +43,7 @@ app.get('/health', async (_req, res) => {
 });
 
 app.use(cors(corsOptions));
+app.use(cookieParser());
 
 app.use('/auth', authRoutes);
 app.use('/product', productRoutes)
