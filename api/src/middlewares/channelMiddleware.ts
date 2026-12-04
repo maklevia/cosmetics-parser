@@ -13,7 +13,6 @@ export const channelMiddleware = (req: Request, res: Response, next: NextFunctio
         throw new ForbiddenError('Invalid API key');
     }
 
-    // Compare in constant time so the comparison does not leak the key.
     const providedKey = Buffer.from(apiKey);
     const expectedKey = Buffer.from(validApiKey);
 

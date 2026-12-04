@@ -2,9 +2,6 @@ import { Request, Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { MINUTE } from "@api/utils/time.js";
 
-// The default in-memory store keeps counters per API process. That matches the
-// current single-container deployment; switch to a shared store before running
-// more than one API instance.
 const rateLimitOptions = {
   standardHeaders: true,
   legacyHeaders: false,
@@ -42,8 +39,6 @@ export const refreshLimiter = rateLimit({
   limit: 60,
 });
 
-// Scraping is expensive, so the budget is per user: one person hammering the
-// parse endpoints must not lock out everyone else on the same IP.
 export const parseLimiter = rateLimit({
   ...rateLimitOptions,
   windowMs: 60 * MINUTE,

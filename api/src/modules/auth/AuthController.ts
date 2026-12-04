@@ -108,8 +108,6 @@ export class AuthController {
         try {
           const user = await this.userService.findUserById(decodedUser.userId);
 
-          // A password reset bumps the version, which invalidates every
-          // refresh token issued before the reset.
           if (
             !user ||
             (decodedUser.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)

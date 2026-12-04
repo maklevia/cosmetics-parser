@@ -84,7 +84,6 @@ export class AuthService {
     }
 
     const newPasswordHash: string = await this.hashPassword(newPassword);
-    // Bumping the version invalidates every refresh token issued before the reset.
     await this.userRepository.updateUser(userId, {
       password: newPasswordHash,
       tokenVersion: (user.tokenVersion ?? 0) + 1,
