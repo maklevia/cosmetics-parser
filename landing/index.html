@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cosmetics Parser — Live demo</title>
+    <meta
+      name="description"
+      content="Cosmetics Parser compares cosmetics prices across Eva, Notino and Makeup, keeps price history and sends Telegram alerts for price drops and restocks."
+    />
+    <meta name="theme-color" content="#ceabb0" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cosmetics Parser — Live demo" />
+    <meta
+      property="og:description"
+      content="Compare cosmetics prices across Eva, Notino and Makeup. Price history and Telegram alerts for price drops and restocks."
+    />
+    <!-- Replace with an absolute URL once the GitHub Pages address is known. -->
+    <meta property="og:image" content="./assets/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Cosmetics Parser — track cosmetics prices across Eva, Notino and Makeup."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" href="./assets/logo.webp" type="image/webp" />
+    <link
+      rel="preload"
+      href="./assets/cinzel-600.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header__inner">
+        <a class="brand" href="./" aria-label="Cosmetics Parser home">
+          <img
+            class="brand__mark"
+            src="./assets/logo.webp"
+            alt=""
+            width="57"
+            height="44"
+          />
+          <span class="brand__name">Cosmetics Parser</span>
+        </a>
+
+        <a
+          class="github-link"
+          href="https://github.com/maklevia/cosmetics-parser"
+          target="_blank"
+          rel="noopener"
+        >
+          GitHub <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="hero">
+        <div class="hero__copy">
+          <h1>Track cosmetics prices across Eva, Notino and Makeup.</h1>
+          <p class="lede">
+            Cosmetics Parser compares the same product on Eva, Notino and Makeup,
+            keeps its price history, and sends you a Telegram alert when the price
+            drops or it comes back in stock.
+          </p>
+
+          <section class="demo-card" id="demo-card" aria-label="Live demo">
+            <div class="status-row">
+              <span
+                class="status-dot"
+                id="status-dot"
+                data-state="checking"
+                aria-hidden="true"
+              ></span>
+              <p class="status-text" id="status-text" aria-live="polite">
+                Checking demo status…
+              </p>
+              <button class="retry" id="retry" type="button">Check again</button>
+            </div>
+
+            <p class="offline-note" id="offline-note" hidden>
+              The demo is self-hosted and temporarily unreachable, usually because
+              of a power outage. Try again later.
+            </p>
+
+            <a class="cta" id="demo-link" href="https://app.example.com/">
+              <span>Open live demo</span>
+              <span class="cta__arrow" aria-hidden="true">→</span>
+            </a>
+          </section>
+
+          <noscript>
+            <style>
+              .status-row {
+                display: none;
+              }
+            </style>
+          </noscript>
+        </div>
+
+        <figure class="hero__shot">
+          <img
+            src="./assets/product-details.webp"
+            alt="Product Details view comparing the same Calvin Klein perfume across Eva, Notino and Makeup, with prices, stock status and the lowest price for the last month."
+            width="1100"
+            height="760"
+          />
+        </figure>
+      </section>
+    </main>
+
+    <script src="./config.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
