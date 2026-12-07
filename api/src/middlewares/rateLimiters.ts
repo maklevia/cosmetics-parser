@@ -14,7 +14,7 @@ const rateLimitOptions = {
   },
 };
 
-export const globalLimiter = rateLimit({
+export const perIpLimiter = rateLimit({
   ...rateLimitOptions,
   windowMs: 5 * MINUTE,
   limit: 300,
