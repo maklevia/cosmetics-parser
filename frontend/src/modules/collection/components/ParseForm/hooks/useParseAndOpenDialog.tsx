@@ -29,13 +29,16 @@ export function useParseAndOpenDialog({ refreshProducts }: Props): HookOutput {
       return;
     }
 
+    const link = productLink;
+    setProductLink("");
+
     try {
-      const response = await parse(productLink);
+      const response = await parse(link);
 
       if (response?.status === "needs_variant") {
         variantPickerDialog.open("a", {
           needsVariant: response,
-          productLink,
+          productLink: link,
           refreshProducts,
         });
       } else if (response?.status === "parsed") {
@@ -50,6 +53,7 @@ export function useParseAndOpenDialog({ refreshProducts }: Props): HookOutput {
       }
     } catch {
       // Error message is handled via errorMessage state and displayed in the UI
+      setProductLink(link);
     }
   };
 
