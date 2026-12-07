@@ -8,10 +8,16 @@ import { CollectionProvider } from "@fe/modules/collection/context/CollectionPro
 import { ProtectedRoute } from "@fe/app/ProtectedRoute";
 import { PublicRoute } from "@fe/app/PublicRoute";
 import { RootErrorBoundary } from "@fe/app/RootErrorBoundary";
+import { PageTitle } from "@fe/components/common/PageTitle";
 
 export const router = createBrowserRouter([
   {
-    element: <Outlet />,
+    element: (
+      <>
+        <PageTitle />
+        <Outlet />
+      </>
+    ),
     errorElement: <RootErrorBoundary />,
     children: [
       {
@@ -24,8 +30,8 @@ export const router = createBrowserRouter([
               </CollectionProvider>
             ),
             children: [
-              { path: "/", element: <CollectionScreen /> },
-              { path: "/profile", element: <ProfileScreen /> },
+              { path: "/", element: <CollectionScreen />, handle: { title: "My Saved Products" } },
+              { path: "/profile", element: <ProfileScreen />, handle: { title: "Profile Settings" } },
             ],
           },
         ],
@@ -33,8 +39,8 @@ export const router = createBrowserRouter([
       {
         element: <PublicRoute />,
         children: [
-          { path: "/login", element: <LoginScreen /> },
-          { path: "/signup", element: <SignUpScreen /> },
+          { path: "/login", element: <LoginScreen />, handle: { title: "Login" } },
+          { path: "/signup", element: <SignUpScreen />, handle: { title: "Sign Up" } },
         ],
       },
     ],
