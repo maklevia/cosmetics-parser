@@ -12,7 +12,10 @@ import { channelRoutes } from "@api/modules/channel/channelRoutes.js";
 import { userRoutes } from "@api/modules/user/userRoutes.js";
 import "@api/config/index.js";
 import { errorMiddleware } from "@api/middlewares/errorMiddleware.js";
-import { globalLimiter } from "@api/middlewares/rateLimiters.js";
+import {
+  budgetLimiter,
+  perIpLimiter,
+} from "@api/middlewares/rateLimiters.js";
 import { AppDataSource } from "@api/config/data-source.js";
 
 const app = express();
@@ -50,7 +53,8 @@ app.get('/health', async (_req, res) => {
 
 app.use(cors(corsOptions));
 app.use(cookieParser());
-app.use(globalLimiter);
+app.use(perIpLimiter);
+app.use(budgetLimiter);
 
 app.use('/auth', authRoutes);
 app.use('/product', productRoutes)
